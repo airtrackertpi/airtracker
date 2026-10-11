@@ -23,6 +23,8 @@ docker compose up -d --force-recreate backend worker
 | 3 | 110 m | Pocas coincidencias entre usuarios. |
 | 4 | 11 m | Prácticamente sin coincidencias. |
 
+**El redondeo agrupa por celdas, no por distancia.** Dos puntos muy cercanos pueden caer en celdas distintas si están a lados opuestos de un límite de redondeo. Por ejemplo, 6,2442 se redondea a 6,24 y 6,2471 a 6,25, aunque estén a unos 300 m. En ese caso se calcula una corrida nueva. No afecta la validez de los resultados, solo el aprovechamiento de la caché en los bordes de cada celda.
+
 Las corridas ya guardadas no se modifican. Al aumentar los decimales, puntos que antes compartían corrida pasan a generar corridas distintas; al reducirlos ocurre lo contrario. La interfaz informa al usuario la precisión vigente junto al formulario de ubicación.
 
 Implementación: `apps/hysplit/params.py` (`round_coordinate` y `normalize_trajectory_params`). El redondeo es decimal "hacia arriba en el medio" (4,615 → 4,62), estable entre plataformas.
