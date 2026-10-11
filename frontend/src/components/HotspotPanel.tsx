@@ -1,0 +1,91 @@
+import type { AppConfig } from '../api/types'
+import { FIRMS_SOURCE_LABELS } from '../config'
+import type { HotspotFilters, HotspotState } from '../hooks/useHotspots'
+import { todayUtc } from '../utils/time'
+
+interface HotspotPanelProps {
+  config: AppConfig
+  filters: HotspotFilters
+  onChange: (filters: HotspotFilters) => void
+  state: HotspotState
+  enabled: boolean
+}
+
+function HotspotStatus({ state, enabled }: { state: HotspotState; enabled: boolean }) {
+  if (!enabled) return <p className="hint">Capa desactivada en el control de capas.</p>
+  if (state.notice) return <p className="notice">{state.notice}</p>
+  if (state.error)
+    return (
+      <p className="alert alert-error" role="alert">
+        {state.error}
+      </p>
+    )
+  if (state.loading) return <p className="hint">Consultando FIRMS…</p>
+  const metadata = state.data?.metadata
+  if (!metadata) return null
+  return (
+    <>
+      <p className="hint" aria-live="polite">
+        {metadata.count.toLocaleString('es-CO')} focos en el área visible.
+        {metadata.truncated && ' Se muestran solo los primeros resultados: reduzca el área o el rango.'}
+      </p>
+      {metadata.warnings.length > 0 && (
+        <p className="notice">Algunas consultas a FIRMS fallaron: {metadata.warnings.join('; ')}</p>
+      )}
+    </>
+  )
+}
+
+export function HotspotPanel({ config, filters, onChange, state, enabled }: HotspotPanelProps) {
+  const today = todayUtc()
+
+  function toggleSource(source: string, checked: boolean) {
+    const sources = checked
+      ? [...filters.sources, source]
+      : filters.sources.filter((item) => item !== source)
+    onChange({ ...filters, sources })
+  }
+
+  return (
+    <>
+      <div className="field-row">
+        <label>
+          Desde (UTC)
+          <input
+            type="date"
+            value={filters.start}
+            max={today}
+            onChange={(e) => onChange({ ...filters, start: e.target.value })}
+          />
+        </label>
+        <label>
+          Hasta (UTC)
+          <input
+            type="date"
+            value={filters.end}
+            max={today}
+            onChange={(e) => onChange({ ...filters, end: e.target.value })}
+          />
+        </label>
+      </div>
+      <fieldset className="checkbox-list">
+        <legend>Fuentes</legend>
+        {config.firms.sources.map((source) => (
+          <label key={source}>
+            <input
+              type="checkbox"
+              checked={filters.sources.includes(source)}
+              onChange={(e) => toggleSource(source, e.target.checked)}
+            />
+            {FIRMS_SOURCE_LABELS[source] ?? source}
+          </label>
+        ))}
+      </fieldset>
+      <p className="hint">
+        Las fuentes NRT cubren el periodo reciente; para fechas antiguas use las fuentes SP.
+        Datos: NASA FIRMS.
+      </p>
+      <HotspotStatus state={state} enabled={enabled} />
+    </>
+  )
+}

@@ -1,0 +1,167 @@
+import type { FeatureCollection, LineString, Point } from 'geojson'
+
+/** Colección GeoJSON con el bloque "metadata" que agrega la API. */
+export type Collection<G extends Point | LineString, P, M> = FeatureCollection<G, P> & {
+  metadata: M
+}
+
+export interface AppConfig {
+  hysplit: {
+    mode: string
+    datasets: { code: string; label: string }[]
+    max_duration_hours: number
+    max_heights: number
+    max_height_m: number
+    coord_decimals: number
+  }
+  firms: {
+    configured: boolean
+    sources: string[]
+    default_sources: string[]
+    max_days: number
+    max_area_deg2: number
+  }
+  sisaire: { mode: string }
+}
+
+export interface HotspotProperties {
+  source: string
+  acquired_at: string
+  satellite: string
+  instrument: string
+  confidence: string
+  brightness: number | null
+  frp: number | null
+  daynight: string
+}
+
+export interface HotspotMetadata {
+  bbox: string
+  start: string
+  end: string
+  sources: string[]
+  count: number
+  truncated: boolean
+  downloaded_blocks: number
+  cached_blocks: number
+  warnings: string[]
+  attribution: string
+}
+
+export type HotspotCollection = Collection<Point, HotspotProperties, HotspotMetadata>
+
+export interface StationProperties {
+  code: string
+  name: string
+  municipality: string
+  department: string
+  status: string
+  last_updated: string | null
+  source: string
+}
+
+export interface StationMetadata {
+  count: number
+  is_example_data: boolean
+  last_sync: string | null
+  attribution: string
+}
+
+export type StationCollection = Collection<Point, StationProperties, StationMetadata>
+
+export type RunStatus = 'queued' | 'running' | 'completed' | 'failed'
+export type Direction = 'forward' | 'backward'
+
+export interface Run {
+  id: number
+  status: RunStatus
+  status_display: string
+  is_pending: boolean
+  noaa_status: string
+  error_message: string
+  simulated: boolean
+  latitude: number
+  longitude: number
+  start_time: string
+  direction: Direction
+  direction_display: string
+  duration_hours: number
+  heights_m: number[]
+  dataset: string
+  dataset_display: string
+  run_type: string
+  period_start: string
+  period_end: string
+  cache_key: string
+  created_at: string
+  submitted_at: string | null
+  completed_at: string | null
+  expires_at: string | null
+}
+
+export type RunOutcome = 'cache_hit' | 'in_progress' | 'created'
+
+export interface RunRequestResponse {
+  outcome: RunOutcome
+  message: string
+  run: Run
+}
+
+export interface RunRequest {
+  latitude: number
+  longitude: number
+  start_date: string
+  start_hour: number
+  direction: Direction
+  duration_hours: number
+  heights_m: number[]
+  dataset: string
+}
+
+export interface Paginated<T> {
+  count: number
+  next: string | null
+  previous: string | null
+  results: T[]
+}
+
+export interface TrajectoryLineProperties {
+  kind: 'trajectory'
+  height_m: number
+}
+
+export interface TrajectoryNodeProperties {
+  kind: 'node'
+  height_m: number
+  sequence: number
+  timestamp: string
+  age_hours: number
+  altitude_m: number
+  pressure_hpa: number | null
+}
+
+export interface TrajectoryMetadata {
+  run_id: number
+  dataset: string
+  direction: Direction
+  simulated: boolean
+  attribution: string
+}
+
+export type TrajectoryCollection = Collection<
+  Point | LineString,
+  TrajectoryLineProperties | TrajectoryNodeProperties,
+  TrajectoryMetadata
+>
+
+export interface Quota {
+  limit: number
+  used: number
+  remaining: number
+  reserve: number
+  reported_by_noaa: number | null
+  can_submit: boolean
+  simulated: boolean
+  day_start: string
+  resets_at: string
+}
