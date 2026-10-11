@@ -2,6 +2,7 @@ import { apiFetch } from './client'
 import type {
   AppConfig,
   HotspotCollection,
+  Municipality,
   Paginated,
   Quota,
   Run,
@@ -44,4 +45,16 @@ export const api = {
     apiFetch<TrajectoryCollection>(`/runs/${id}/trajectories/`, { signal }),
 
   quota: (signal?: AbortSignal) => apiFetch<Quota>('/hysplit/quota/', { signal }),
+
+  searchMunicipalities: (query: string, signal?: AbortSignal) =>
+    apiFetch<{ results: Municipality[] }>(
+      `/municipalities/?${new URLSearchParams({ q: query })}`,
+      { signal },
+    ),
+
+  municipalityAt: (lat: number, lng: number, signal?: AbortSignal) =>
+    apiFetch<{ municipality: Municipality | null }>(
+      `/municipalities/at/?${new URLSearchParams({ lat: String(lat), lon: String(lng) })}`,
+      { signal },
+    ),
 }

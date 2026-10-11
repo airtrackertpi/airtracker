@@ -22,6 +22,17 @@ export interface AppConfig {
     max_area_deg2: number
   }
   sisaire: { mode: string }
+  boundaries: { loaded: boolean }
+}
+
+/** Municipio del DANE con su centroide (o un punto interior). */
+export interface Municipality {
+  dane_code: string
+  name: string
+  department: string | null
+  type: string
+  latitude: number
+  longitude: number
 }
 
 export interface HotspotProperties {

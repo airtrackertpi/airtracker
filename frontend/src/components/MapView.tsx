@@ -54,6 +54,24 @@ function MapEvents({ onPickOrigin, onBoundsChange, onOverlayToggle }: MapEventsP
   return null
 }
 
+/** Pedido de centrar el mapa; key cambia en cada pedido. */
+export interface FocusRequest {
+  lat: number
+  lng: number
+  zoom: number
+  key: number
+}
+
+function FlyTo({ request }: { request: FocusRequest }) {
+  const map = useMap()
+  useEffect(() => {
+    map.flyTo([request.lat, request.lng], Math.max(map.getZoom(), request.zoom), {
+      duration: 0.8,
+    })
+  }, [map, request])
+  return null
+}
+
 /** Encuadra el mapa en la trayectoria cada vez que cambia trigger. */
 function FitToTrajectory({ data, trigger }: { data: TrajectoryCollection; trigger: string }) {
   const map = useMap()
@@ -72,6 +90,7 @@ interface MapViewProps extends MapEventsProps {
   trajectoryHeights: number[]
   /** Se incrementa para volver a encuadrar la trayectoria a pedido del usuario. */
   fitRequest: number
+  focus: FocusRequest | null
 }
 
 export function MapView({
@@ -81,6 +100,7 @@ export function MapView({
   trajectories,
   trajectoryHeights,
   fitRequest,
+  focus,
   onPickOrigin,
   onBoundsChange,
   onOverlayToggle,
@@ -114,6 +134,7 @@ export function MapView({
         </LayersControl.Overlay>
       </LayersControl>
       {origin && <OriginMarker origin={origin} />}
+      {focus && <FlyTo key={focus.key} request={focus} />}
       {trajectories && (
         <FitToTrajectory
           data={trajectories.data}

@@ -11,10 +11,12 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
 interface RunFormProps {
   config: AppConfig
   origin: LatLng | null
+  /** Municipio del origen, si se conoce. */
+  originLabel: string | null
   onSubmitted: (response: RunRequestResponse) => void
 }
 
-export function RunForm({ config, origin, onSubmitted }: RunFormProps) {
+export function RunForm({ config, origin, originLabel, onSubmitted }: RunFormProps) {
   const [date, setDate] = useState(() => shiftDate(todayUtc(), -7))
   const [hour, setHour] = useState(12)
   const [direction, setDirection] = useState<Direction>('backward')
@@ -61,7 +63,9 @@ export function RunForm({ config, origin, onSubmitted }: RunFormProps) {
       <p className="hint">
         Origen:{' '}
         {origin ? (
-          <strong>{formatCoordinates(origin.lat, origin.lng)}</strong>
+          <>
+            <strong>{originLabel}</strong> · {formatCoordinates(origin.lat, origin.lng)}
+          </>
         ) : (
           'seleccione un punto en el mapa o escriba sus coordenadas.'
         )}

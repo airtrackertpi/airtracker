@@ -680,3 +680,106 @@ button:disabled {
   height: 100%;
   background: var(--accent-500);
 }
+
+/* --- Pestañas de origen ------------------------------------------------- */
+
+.tabs {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  margin-bottom: 0.6rem;
+  background: var(--ink-900);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.tab {
+  flex: 1;
+  padding: 0.4rem 0.25rem;
+  border: none;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.tab:hover {
+  color: var(--color-text);
+}
+
+.tab.active {
+  background: var(--accent-500);
+  color: var(--on-accent);
+}
+
+.tab-panel {
+  min-height: 3.2rem;
+}
+
+.origin-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  margin-top: 0.4rem;
+  padding: 0.5rem 0.6rem;
+  background: var(--ink-900);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+}
+
+.origin-summary .hint {
+  margin: 0;
+}
+
+.origin-summary strong {
+  color: var(--accent-400);
+  font-size: 0.85rem;
+}
+
+/* --- Autocompletado ----------------------------------------------------- */
+
+.combobox {
+  position: relative;
+}
+
+.combobox label > input {
+  width: 100%;
+}
+
+.combobox-list {
+  position: absolute;
+  z-index: 50;
+  left: 0;
+  right: 0;
+  max-height: 15rem;
+  overflow-y: auto;
+  margin: 0.2rem 0 0;
+  padding: 0.2rem;
+  list-style: none;
+  background: var(--ink-950);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.5);
+}
+
+.combobox-list li {
+  display: flex;
+  flex-direction: column;
+  padding: 0.35rem 0.5rem;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.combobox-list li small {
+  color: var(--color-muted);
+}
+
+.combobox-list li.active {
+  background: var(--ink-700);
+}
+
+.combobox-empty {
+  color: var(--color-muted);
+  cursor: default;
+}

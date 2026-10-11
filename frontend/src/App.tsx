@@ -5,14 +5,15 @@ import type { AppConfig, Run, RunOutcome, RunRequestResponse } from './api/types
 import { Disclaimer, Header } from './components/Header'
 import { HotspotPanel } from './components/HotspotPanel'
 import { Legend } from './components/Legend'
-import { LocationPanel } from './components/LocationPanel'
-import { MapView } from './components/MapView'
+import { MapView, type FocusRequest } from './components/MapView'
+import { OriginPanel } from './components/OriginPanel'
 import { RunForm } from './components/RunForm'
 import { QuotaIndicator, RunHistory } from './components/RunHistory'
 import { RunStatusPanel } from './components/RunStatusPanel'
 import { StationPanel } from './components/StationPanel'
 import { OVERLAYS } from './config'
 import { useHotspots, type HotspotFilters } from './hooks/useHotspots'
+import { placeLabel, useOriginPlace } from './hooks/useOriginPlace'
 import { useReloadable } from './hooks/useReloadable'
 import { useRunTracking } from './hooks/useRunTracking'
 import { useStations } from './hooks/useStations'
@@ -42,6 +43,7 @@ function App() {
   }))
   const [selection, setSelection] = useState<Selection | null>(null)
   const [fitRequest, setFitRequest] = useState(0)
+  const [focus, setFocus] = useState<FocusRequest | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -56,6 +58,15 @@ function App() {
       })
     return () => controller.abort()
   }, [])
+
+  const boundariesLoaded = config?.boundaries.loaded ?? false
+  const originPlace = useOriginPlace(origin, boundariesLoaded)
+
+  /** Fija el origen; focus centra el mapa (coordenadas escritas o municipio elegido). */
+  function pickOrigin(next: LatLng, focusMap: boolean) {
+    setOrigin(next)
+    if (focusMap) setFocus((current) => ({ ...next, zoom: 9, key: (current?.key ?? 0) + 1 }))
+  }
 
   const hotspotsEnabled = overlays[OVERLAYS.hotspots] ?? true
   const hotspots = useHotspots(bounds, filters, hotspotsEnabled, config)
@@ -117,17 +128,24 @@ function App() {
           )}
           <section className="panel">
             <h2>Ubicación de origen</h2>
-            <LocationPanel
+            <OriginPanel
               origin={origin}
-              onChange={setOrigin}
+              place={originPlace}
+              boundariesLoaded={boundariesLoaded}
               coordDecimals={config?.hysplit.coord_decimals ?? null}
+              onPick={pickOrigin}
             />
           </section>
 
           <section className="panel">
             <h2>Corrida HYSPLIT</h2>
             {config ? (
-              <RunForm config={config} origin={origin} onSubmitted={handleSubmitted} />
+              <RunForm
+                config={config}
+                origin={origin}
+                originLabel={origin ? placeLabel(originPlace) : null}
+                onSubmitted={handleSubmitted}
+              />
             ) : (
               <p className="hint">Cargando configuración…</p>
             )}
@@ -194,7 +212,8 @@ function App() {
               }
               trajectoryHeights={trajectoryHeights}
               fitRequest={fitRequest}
-              onPickOrigin={setOrigin}
+              focus={focus}
+              onPickOrigin={(next) => pickOrigin(next, false)}
               onBoundsChange={setBounds}
               onOverlayToggle={handleOverlayToggle}
             />
