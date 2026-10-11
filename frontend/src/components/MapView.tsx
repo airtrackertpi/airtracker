@@ -72,6 +72,16 @@ function FlyTo({ request }: { request: FocusRequest }) {
   return null
 }
 
+/** Recalcula el tamaño del mapa cuando cambia el espacio disponible. */
+function InvalidateSize({ layoutKey }: { layoutKey: string }) {
+  const map = useMap()
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => map.invalidateSize())
+    return () => window.cancelAnimationFrame(frame)
+  }, [map, layoutKey])
+  return null
+}
+
 /** Encuadra el mapa en la trayectoria cada vez que cambia trigger. */
 function FitToTrajectory({ data, trigger }: { data: TrajectoryCollection; trigger: string }) {
   const map = useMap()
@@ -91,6 +101,8 @@ interface MapViewProps extends MapEventsProps {
   /** Se incrementa para volver a encuadrar la trayectoria a pedido del usuario. */
   fitRequest: number
   focus: FocusRequest | null
+  /** Cambia cuando cambia el espacio del mapa (por ejemplo, al abrir el panel inferior). */
+  layoutKey: string
 }
 
 export function MapView({
@@ -101,6 +113,7 @@ export function MapView({
   trajectoryHeights,
   fitRequest,
   focus,
+  layoutKey,
   onPickOrigin,
   onBoundsChange,
   onOverlayToggle,
@@ -135,6 +148,7 @@ export function MapView({
       </LayersControl>
       {origin && <OriginMarker origin={origin} />}
       {focus && <FlyTo key={focus.key} request={focus} />}
+      <InvalidateSize layoutKey={layoutKey} />
       {trajectories && (
         <FitToTrajectory
           data={trajectories.data}

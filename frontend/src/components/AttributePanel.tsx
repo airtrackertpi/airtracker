@@ -1,0 +1,276 @@
+import { useState, type ReactNode } from 'react'
+import type { Point } from 'geojson'
+import type {
+  DivisionRef,
+  Run,
+  TrajectoryCollection,
+  TrajectoryNodeProperties,
+} from '../api/types'
+import { trajectoryColor } from '../config'
+import { formatCoordinates, formatNumber } from '../utils/popup'
+import { formatColombia, formatUtc } from '../utils/time'
+
+interface AttributePanelProps {
+  run: Run | null
+  trajectories: TrajectoryCollection | null
+  open: boolean
+  onToggle: () => void
+  /** Botones de exportación (se muestran en la barra del panel). */
+  actions?: ReactNode
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <tr>
+      <th scope="row">{label}</th>
+      <td>{children}</td>
+    </tr>
+  )
+}
+
+function divisionList(items: DivisionRef[]): string {
+  return items
+    .map((item) =>
+      item.department && item.department !== item.name
+        ? `${item.name} (${item.department})`
+        : item.name,
+    )
+    .join(', ')
+}
+
+function km(value: number): string {
+  return formatNumber(value, 1, 'km')
+}
+
+function InputAttributes({ run, trajectories }: { run: Run; trajectories: TrajectoryCollection }) {
+  const origin = trajectories.metadata.summary.origin_municipality
+  return (
+    <table className="attr-table">
+      <tbody>
+        <Row label="Lugar">
+          {origin ? divisionList([origin]) : 'Sin municipio (fuera de Colombia o límites no cargados)'}
+        </Row>
+        <Row label="Coordenadas de origen">
+          {formatCoordinates(run.latitude, run.longitude)}
+        </Row>
+        <Row label="Inicio">
+          {formatUtc(run.start_time)}
+          <br />
+          <small>{formatColombia(run.start_time)}</small>
+        </Row>
+        <Row label="Dirección">{run.direction_display}</Row>
+        <Row label="Duración">{run.duration_hours} h</Row>
+        <Row label="Alturas iniciales">
+          {run.heights_m.map((h) => h.toLocaleString('es-CO')).join(', ')} m sobre el terreno
+        </Row>
+        <Row label="Dataset">{run.dataset_display}</Row>
+        <Row label="Periodo simulado">
+          {formatUtc(run.period_start)} a {formatUtc(run.period_end)}
+        </Row>
+        <Row label="Corrida">
+          #{run.id}
+          {run.simulated ? ' · simulada (no proviene de HYSPLIT)' : ' · NOAA READY'}
+          {run.completed_at && ` · calculada el ${formatColombia(run.completed_at)}`}
+        </Row>
+        <Row label="Vigencia en caché">
+          {run.expires_at ? `Hasta ${formatColombia(run.expires_at)}` : 'Indefinida (datos de archivo)'}
+        </Row>
+      </tbody>
+    </table>
+  )
+}
+
+function OutputAttributes({
+  trajectories,
+  heights,
+}: {
+  trajectories: TrajectoryCollection
+  heights: number[]
+}) {
+  const summary = trajectories.metadata.summary
+  return (
+    <>
+      <table className="attr-grid">
+        <thead>
+          <tr>
+            <th scope="col">Altura</th>
+            <th scope="col">Distancia</th>
+            <th scope="col">Altitud mín.–máx.</th>
+            <th scope="col">Punto final</th>
+            <th scope="col">Municipios</th>
+          </tr>
+        </thead>
+        <tbody>
+          {summary.trajectories.map((item) => (
+            <tr key={item.height_m}>
+              <td>
+                <span
+                  className="legend-symbol legend-line"
+                  style={{ background: trajectoryColor(heights, item.height_m) }}
+                />{' '}
+                {item.height_m.toLocaleString('es-CO')} m
+              </td>
+              <td>{km(item.distance_km)}</td>
+              <td>
+                {item.altitude_min_m.toLocaleString('es-CO')}–
+                {item.altitude_max_m.toLocaleString('es-CO')} m
+              </td>
+              <td>
+                {formatUtc(item.end.timestamp)}
+                <br />
+                <small>{formatCoordinates(item.end.latitude, item.end.longitude)}</small>
+              </td>
+              <td>{summary.boundaries_loaded ? item.municipalities.length : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {summary.boundaries_loaded ? (
+        <table className="attr-table">
+          <tbody>
+            <Row label="Departamentos atravesados">
+              {summary.departments.length ? divisionList(summary.departments) : 'Ninguno'}
+            </Row>
+          </tbody>
+        </table>
+      ) : (
+        <p className="notice">
+          Los límites del DANE no están cargados: no se pueden listar departamentos y municipios.
+        </p>
+      )}
+      <p className="hint">
+        Solo se listan divisiones de Colombia, en orden desde el origen. La distancia se mide sobre
+        el elipsoide terrestre.
+      </p>
+    </>
+  )
+}
+
+function PointsTable({
+  trajectories,
+  heights,
+}: {
+  trajectories: TrajectoryCollection
+  heights: number[]
+}) {
+  const [selected, setSelected] = useState(heights[0])
+  const height = heights.includes(selected) ? selected : heights[0]
+  const summary = trajectories.metadata.summary.trajectories.find((t) => t.height_m === height)
+  const nodes = trajectories.features.filter(
+    (feature) =>
+      feature.properties.kind === 'node' && feature.properties.height_m === height,
+  )
+
+  return (
+    <>
+      <div className="height-chips" role="radiogroup" aria-label="Altura de la trayectoria">
+        {heights.map((h) => (
+          <button
+            key={h}
+            type="button"
+            role="radio"
+            aria-checked={h === height}
+            className={h === height ? 'chip active' : 'chip'}
+            onClick={() => setSelected(h)}
+          >
+            <span
+              className="legend-symbol legend-line"
+              style={{ background: trajectoryColor(heights, h) }}
+            />
+            {h.toLocaleString('es-CO')} m
+          </button>
+        ))}
+      </div>
+      {summary && summary.municipalities.length > 0 && (
+        <p className="hint">
+          <strong>Municipios atravesados:</strong> {divisionList(summary.municipalities)}
+        </p>
+      )}
+      <div className="points-scroll">
+        <table className="attr-grid">
+          <thead>
+            <tr>
+              <th scope="col">Hora rel.</th>
+              <th scope="col">Fecha y hora (UTC)</th>
+              <th scope="col">Hora Colombia</th>
+              <th scope="col">Latitud</th>
+              <th scope="col">Longitud</th>
+              <th scope="col">Altitud (m s. t.)</th>
+              <th scope="col">Presión (hPa)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {nodes.map((feature) => {
+              const p = feature.properties as TrajectoryNodeProperties
+              const [lon, lat] = (feature.geometry as Point).coordinates
+              return (
+                <tr key={p.sequence}>
+                  <td>
+                    {p.age_hours > 0 ? '+' : ''}
+                    {p.age_hours} h
+                  </td>
+                  <td>{formatUtc(p.timestamp).replace(' UTC', '')}</td>
+                  <td>{formatColombia(p.timestamp).replace(' hora Colombia', '')}</td>
+                  <td>{lat.toFixed(4)}</td>
+                  <td>{lon.toFixed(4)}</td>
+                  <td>{Math.round(p.altitude_m).toLocaleString('es-CO')}</td>
+                  <td>{formatNumber(p.pressure_hpa, 1)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
+  )
+}
+
+export function AttributePanel({ run, trajectories, open, onToggle, actions }: AttributePanelProps) {
+  const ready = run !== null && trajectories !== null && trajectories.metadata.run_id === run.id
+  const heights = run ? [...run.heights_m].sort((a, b) => a - b) : []
+  const badge = ready
+    ? `Corrida #${run.id} · ${trajectories.metadata.summary.trajectories
+        .map((t) => km(t.distance_km))
+        .join(' / ')}`
+    : 'Sin resultados'
+
+  return (
+    <section className={open ? 'attr-panel open' : 'attr-panel'} aria-label="Tabla de atributos">
+      <div className="attr-bar">
+        <button type="button" className="attr-toggle" aria-expanded={open} onClick={onToggle}>
+          <span className="chevron" aria-hidden="true">
+            ▲
+          </span>
+          Tabla de atributos
+          <span className="badge attr-badge">{badge}</span>
+        </button>
+        {ready && actions && <div className="attr-actions">{actions}</div>}
+      </div>
+      {open && (
+        <div className="attr-body">
+          {ready ? (
+            <>
+              <div className="attr-columns">
+                <div>
+                  <h3>Atributos de entrada</h3>
+                  <InputAttributes run={run} trajectories={trajectories} />
+                </div>
+                <div>
+                  <h3>Atributos de salida</h3>
+                  <OutputAttributes trajectories={trajectories} heights={heights} />
+                </div>
+              </div>
+              <h3>Puntos de la trayectoria</h3>
+              <PointsTable key={run.id} trajectories={trajectories} heights={heights} />
+            </>
+          ) : (
+            <p className="hint">
+              Aún no hay resultados. Defina un origen y calcule una trayectoria, o abra una corrida
+              completada del histórico.
+            </p>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

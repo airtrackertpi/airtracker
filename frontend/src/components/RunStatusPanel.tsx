@@ -1,6 +1,5 @@
 import type { Run, RunOutcome } from '../api/types'
-import { formatCoordinates } from '../utils/popup'
-import { formatColombia, formatUtc } from '../utils/time'
+import { formatUtc } from '../utils/time'
 
 interface RunStatusPanelProps {
   run: Run
@@ -10,11 +9,6 @@ interface RunStatusPanelProps {
   hasTrajectories: boolean
   onUsePeriod: () => void
   onZoom: () => void
-}
-
-function expiryText(run: Run): string {
-  if (run.status !== 'completed') return 'Se define al completarse'
-  return run.expires_at ? `Hasta ${formatColombia(run.expires_at)}` : 'Indefinida (datos de archivo)'
 }
 
 export function RunStatusPanel({
@@ -54,49 +48,13 @@ export function RunStatusPanel({
           Corrida simulada (HYSPLIT_MODE=mock): la trayectoria no proviene de un cálculo de HYSPLIT.
         </p>
       )}
-      <table className="details">
-        <tbody>
-          <tr>
-            <th>Origen</th>
-            <td>{formatCoordinates(run.latitude, run.longitude)}</td>
-          </tr>
-          <tr>
-            <th>Inicio</th>
-            <td>
-              {formatUtc(run.start_time)}
-              <br />
-              <small>{formatColombia(run.start_time)}</small>
-            </td>
-          </tr>
-          <tr>
-            <th>Dirección</th>
-            <td>{run.direction_display}</td>
-          </tr>
-          <tr>
-            <th>Duración</th>
-            <td>{run.duration_hours} h</td>
-          </tr>
-          <tr>
-            <th>Alturas</th>
-            <td>{run.heights_m.map((h) => h.toLocaleString('es-CO')).join(', ')} m</td>
-          </tr>
-          <tr>
-            <th>Dataset</th>
-            <td>{run.dataset_display}</td>
-          </tr>
-          <tr>
-            <th>Periodo simulado</th>
-            <td>
-              {formatUtc(run.period_start)} a<br />
-              {formatUtc(run.period_end)}
-            </td>
-          </tr>
-          <tr>
-            <th>Vigencia en caché</th>
-            <td>{expiryText(run)}</td>
-          </tr>
-        </tbody>
-      </table>
+      <p className="hint">
+        {run.direction_display} · {run.dataset} · {formatUtc(run.start_time)} ·{' '}
+        {run.duration_hours} h · {run.heights_m.join(' / ')} m
+      </p>
+      {hasTrajectories && (
+        <p className="hint">El detalle de entrada y salida está en la tabla de atributos.</p>
+      )}
       {hasTrajectories && (
         <div className="field-row">
           <button type="button" className="button-secondary" onClick={onZoom}>

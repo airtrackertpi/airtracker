@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { errorMessage, isAbortError } from './api/client'
 import { api } from './api/endpoints'
 import type { AppConfig, Run, RunOutcome, RunRequestResponse } from './api/types'
+import { AttributePanel } from './components/AttributePanel'
 import { Disclaimer, Header } from './components/Header'
 import { HotspotPanel } from './components/HotspotPanel'
 import { Legend } from './components/Legend'
@@ -44,6 +45,11 @@ function App() {
   const [selection, setSelection] = useState<Selection | null>(null)
   const [fitRequest, setFitRequest] = useState(0)
   const [focus, setFocus] = useState<FocusRequest | null>(null)
+  // Última decisión del usuario sobre el panel de atributos, y para qué corrida.
+  const [attributesToggle, setAttributesToggle] = useState<{
+    runId: number | null
+    open: boolean
+  }>({ runId: null, open: false })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -87,6 +93,12 @@ function App() {
       reloadQuota()
     }
   }, [runStatus, reloadHistory, reloadQuota])
+
+  // El panel de atributos se abre solo cuando llegan las trayectorias de una
+  // corrida nueva; después respeta lo que elija el usuario.
+  const loadedRunId = tracking.trajectories?.metadata.run_id ?? null
+  const attributesOpen =
+    loadedRunId !== null && loadedRunId !== attributesToggle.runId ? true : attributesToggle.open
 
   const handleOverlayToggle = useCallback((name: string, active: boolean) => {
     setOverlays((current) => ({ ...current, [name]: active }))
@@ -213,12 +225,19 @@ function App() {
               trajectoryHeights={trajectoryHeights}
               fitRequest={fitRequest}
               focus={focus}
+              layoutKey={attributesOpen ? 'attr-open' : 'attr-closed'}
               onPickOrigin={(next) => pickOrigin(next, false)}
               onBoundsChange={setBounds}
               onOverlayToggle={handleOverlayToggle}
             />
             <Legend heights={tracking.trajectories ? trajectoryHeights : []} />
           </div>
+          <AttributePanel
+            run={currentRun}
+            trajectories={tracking.trajectories}
+            open={attributesOpen}
+            onToggle={() => setAttributesToggle({ runId: loadedRunId, open: !attributesOpen })}
+          />
         </main>
       </div>
     </div>

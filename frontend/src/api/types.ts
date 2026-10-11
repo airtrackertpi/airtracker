@@ -151,12 +151,39 @@ export interface TrajectoryNodeProperties {
   pressure_hpa: number | null
 }
 
+export interface DivisionRef {
+  dane_code: string
+  name: string
+  department?: string | null
+}
+
+export interface TrajectorySummary {
+  height_m: number
+  distance_km: number
+  altitude_min_m: number
+  altitude_max_m: number
+  points: number
+  end: { timestamp: string; latitude: number; longitude: number; altitude_m: number }
+  departments: DivisionRef[]
+  municipalities: DivisionRef[]
+}
+
+/** Atributos de salida calculados por el backend (sin análisis ni atribución). */
+export interface RunSummary {
+  boundaries_loaded: boolean
+  origin_municipality: Municipality | null
+  trajectories: TrajectorySummary[]
+  departments: DivisionRef[]
+  municipalities: DivisionRef[]
+}
+
 export interface TrajectoryMetadata {
   run_id: number
   dataset: string
   direction: Direction
   simulated: boolean
   attribution: string
+  summary: RunSummary
 }
 
 export type TrajectoryCollection = Collection<
