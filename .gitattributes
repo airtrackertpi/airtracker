@@ -1,0 +1,9 @@
+# Finales de línea LF en todos los archivos de texto: los contenedores son Linux
+# y un script con CRLF falla al ejecutarse ("no such file or directory").
+* text=auto eol=lf
+
+*.pdf binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.zip binary

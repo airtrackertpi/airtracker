@@ -1,0 +1,123 @@
+# Air Tracker — contexto del proyecto
+
+Proyecto del Taller de Proyectos Interdisciplinarios (TPI), Universidad Nacional de Colombia, equipo 77, para la Subdirección de Estudios Ambientales del IDEAM.
+
+## Qué es
+
+Aplicación web interactiva (geovisor) que muestra en un solo mapa:
+- Trayectorias (forward) y retrotrayectorias (backward) del modelo HYSPLIT (NOAA), calculadas vía la READY Web API.
+- Focos de calor / incendios activos de FIRMS (NASA).
+- Estaciones de calidad del aire de SISAIRE (IDEAM).
+
+Además identifica los departamentos y municipios (DANE) que atraviesa una trayectoria y exporta resultados a SIG (.shp, .kmz, .tif).
+
+**Usuarios:** personal técnico con conocimiento previo en calidad del aire (no ciudadanía general). La app se desplegará en servidores propios del IDEAM.
+
+## Lo que la app NO hace (decisión explícita del IDEAM)
+
+- Solo superpone y presenta información. No hace análisis estadístico, correlación, puntuaciones, atribución causal ni diagnósticos automáticos. Esa interpretación es del usuario experto.
+- Debe mostrar un aviso visible de que es una herramienta informativa y no un pronunciamiento oficial.
+- El software es de código abierto.
+
+## Arquitectura decidida
+
+Aplicación desacoplada: frontend SPA + API REST, todo en contenedores (docker-compose).
+
+| Capa | Tecnología |
+| --- | --- |
+| Frontend | React + Leaflet (TypeScript + Vite) |
+| Proxy / servidor web | Nginx (HTTPS, sirve el frontend, enruta `/api`) |
+| Backend | Python + Django + Django REST Framework + GeoDjango |
+| Servidor de aplicación | Gunicorn |
+| Tareas asíncronas | Celery + Redis (y Celery Beat para tareas programadas) |
+| Base de datos | PostgreSQL + PostGIS |
+| Procesamiento geoespacial | GDAL, GeoPandas, Rasterio |
+| Archivos exportados | Disco local o MinIO (por definir con el IDEAM) |
+
+**Por qué Django (no FastAPI):** GeoDjango da consultas espaciales nativas sobre PostGIS, trae panel de administración, autenticación y migraciones. La asincronía con NOAA la maneja Celery, no el framework web.
+
+## Servicios externos y su estado
+
+### HYSPLIT — READY Web API (NOAA/ARL) — SIN CREDENCIALES TODAVÍA
+- Hasta tener la API key, TODO debe funcionar con un cliente simulado (mock). Ver "Patrón de adaptadores".
+- Endpoints principales: `POST /api/v1/traj` (trayectorias), `/api/v1/disp` (dispersión), `/api/v1/sounding` (sondeos). La referencia oficial es `docs/READY_Web_API_User_Guide_v0.7.0.pdf`; consultarla antes de implementar el cliente real.
+- Es asíncrona: se crea la solicitud, se recibe un `uuid`, se consulta el estado (QUEUED, RUNNING, COMPLETED, etc.) y se descarga un zip con resultados.
+- Trayectorias: `direction` forward/backward, duración hasta 120 h, hasta 3 alturas por corrida, salida en gif/kmz/shp. Dispersión: hasta 24 h; produce `cdump` (base del .tif).
+- Datasets útiles para Colombia: GFS (1°), GFS0p25 (0.25°), GDAS1 (histórico desde dic. 2004). Los de alta resolución son solo de EE. UU.
+- **Límite de 250 llamadas por día por usuario**; las consultas de estado y las descargas también cuentan. El servidor no es operacional (sin garantía de disponibilidad).
+- La key la solicita el IDEAM como institución (arl.webmaster@noaa.gov).
+
+### FIRMS (NASA) — disponible, gratuito
+- Requiere `MAP_KEY` gratuita (registro). Consulta por área (bounding box) o país, y rango de fechas. Límite aproximado: 5.000 transacciones cada 10 minutos.
+- Verificar formato exacto de la URL, fuentes (por ejemplo VIIRS y MODIS NRT) y máximo de días por consulta en https://firms.modaps.eosdis.nasa.gov/api/ antes de implementar.
+
+### SISAIRE (IDEAM) — herramienta de scraping PENDIENTE
+- No tiene API pública. Los datos de estaciones se obtendrán con una herramienta de scraping ya desarrollada (repositorio por integrar), ejecutada como tarea programada (Celery Beat).
+- Hasta que esté, usar datos de ejemplo (fixtures) con la forma esperada: código, nombre, municipio, estado, ubicación (punto), fecha de última actualización.
+- Aún no se sabe si el scraper trae solo ubicación de estaciones o también mediciones; diseñar para poder agregar una tabla de mediciones después.
+
+### Límites administrativos
+- Departamentos y municipios del DANE (shapefile público), cargados en PostGIS.
+
+## Patrón de adaptadores (clave para esta etapa)
+
+Cada fuente externa se accede mediante una interfaz con dos implementaciones, seleccionable por variable de entorno:
+
+- `HysplitClient`: `RealHysplitClient` (cuando haya key) y `MockHysplitClient` (devuelve trayectorias de ejemplo con geometría realista). Variable: `HYSPLIT_MODE=mock|live`.
+- `SisaireProvider`: `ScraperSisaireProvider` (cuando se integre el scraper) y `FixtureSisaireProvider` (datos de ejemplo). Variable: `SISAIRE_MODE=fixture|scraper`.
+- `FirmsClient`: implementación real desde ya.
+
+La lógica de negocio solo conoce las interfaces. Cambiar de mock a real no debe tocar el resto del código.
+
+## Caché de consultas (requisito central)
+
+- Cada corrida de HYSPLIT se identifica con una llave (hash) de sus parámetros normalizados: ubicación, fecha y hora, dirección, duración, altura(s), dataset, tipo de corrida.
+- Si la llave existe, se sirve desde la base de datos sin llamar a NOAA.
+- Si una consulta idéntica está en curso, las nuevas solicitudes se asocian a la misma tarea.
+- Retrotrayectorias con datos archivados y fechas pasadas: caché indefinida. Corridas con pronóstico: vigencia configurable.
+- Todo llamado a servicios externos se registra (tabla de auditoría) para controlar la cuota.
+
+## Modelo de datos (preliminar)
+
+| Entidad | Uso |
+| --- | --- |
+| Run (Corrida) | Solicitud única a HYSPLIT; base de la caché |
+| Trajectory (Trayectoria) | Línea por altura solicitada |
+| TrajectoryPoint (PuntoTrayectoria) | Nodo con fecha y hora, altitud |
+| AdminDivision (DivisionAdministrativa) | Departamentos y municipios DANE |
+| SisaireStation (EstacionSISAIRE) | Estaciones de calidad del aire |
+| FireHotspot (FocoCalor) | Detecciones FIRMS consultadas |
+| Export (Exportacion) | Archivos generados |
+| ApiLog (RegistroAPI) | Auditoría de llamadas externas |
+
+## Convenciones
+
+- Identificadores de código en inglés; textos de interfaz, documentación y mensajes de commit en español.
+- Python: PEP 8, type hints, pruebas con pytest. Frontend: TypeScript estricto.
+- Coordenadas y exportaciones en WGS 84 (EPSG:4326).
+- Variables de entorno para toda configuración y secreto (`.env` fuera del repositorio; mantener `.env.example`). Nunca subir claves (HYSPLIT, FIRMS) al repositorio.
+- Cambios pequeños y commits frecuentes; no agregar dependencias sin justificarlas.
+
+## Estado actual y alcance de la etapa en curso
+
+Se está armando la base del proyecto sin HYSPLIT ni scraper. Meta de esta etapa:
+- Estructura del repositorio y docker-compose funcionando (PostGIS, Redis, backend, worker, beat, frontend, Nginx).
+- Backend Django con las apps y modelos base, endpoint de salud, y endpoint de focos de calor FIRMS con filtros por área y fechas.
+- Endpoint de estaciones alimentado por fixtures.
+- Frontend con el mapa (Leaflet), captura de ubicación (clic en el mapa y coordenadas manuales), control de capas, capa de focos de calor y capa de estaciones.
+- Cliente y flujo de corridas de HYSPLIT con el mock, incluyendo caché y estados de la solicitud (en cola, calculando, completada, error), para que el cambio a la API real sea solo configuración.
+
+Quedan para después: credenciales y cliente real de HYSPLIT, integración del scraper de SISAIRE, cruce con límites DANE, exportaciones (.shp, .kmz, .tif).
+
+## Pendientes con el IDEAM
+
+- Credenciales de la READY Web API (gestión institucional).
+- Si el scraper trae mediciones además de ubicaciones.
+- Mecanismo de autenticación (si lo habrá) y política de acceso (intranet o público).
+- Almacenamiento de archivos (disco local o MinIO) y requisitos del servidor (Docker, dominio, SSL, salida a internet hacia NOAA, NASA y el portal SISAIRE).
+- Si la dispersión (necesaria para el .tif) entra en la primera fase.
+
+## Documentación de referencia
+
+- Diseño completo (requisitos, riesgos, criterios de validación): @docs/especificaciones-de-diseno.md
+- Guía oficial de la API de HYSPLIT: docs/READY_Web_API_User_Guide_v0.7.0.pdf
