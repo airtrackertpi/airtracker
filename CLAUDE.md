@@ -72,6 +72,7 @@ La lógica de negocio solo conoce las interfaces. Cambiar de mock a real no debe
 ## Caché de consultas (requisito central)
 
 - Cada corrida de HYSPLIT se identifica con una llave (hash) de sus parámetros normalizados: ubicación, fecha y hora, dirección, duración, altura(s), dataset, tipo de corrida.
+- Decisión: las coordenadas se redondean a `HYSPLIT_COORD_DECIMALS` decimales (2 por defecto, ≈ 1,1 km) antes de calcular la llave, para aprovechar mejor la caché. Es configurable; la justificación está en docs/decisiones-tecnicas.md.
 - Si la llave existe, se sirve desde la base de datos sin llamar a NOAA.
 - Si una consulta idéntica está en curso, las nuevas solicitudes se asocian a la misma tarea.
 - Retrotrayectorias con datos archivados y fechas pasadas: caché indefinida. Corridas con pronóstico: vigencia configurable.
@@ -121,3 +122,5 @@ Quedan para después: credenciales y cliente real de HYSPLIT, integración del s
 
 - Diseño completo (requisitos, riesgos, criterios de validación): @docs/especificaciones-de-diseno.md
 - Guía oficial de la API de HYSPLIT: docs/READY_Web_API_User_Guide_v0.7.0.pdf
+- Decisiones de implementación (caché, cuota, FIRMS, SISAIRE): docs/decisiones-tecnicas.md
+- Instalación y uso de Docker: docs/guia-docker.md
