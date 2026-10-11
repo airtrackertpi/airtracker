@@ -27,3 +27,7 @@ backend/staticfiles/
 Thumbs.db
 .idea/
 .claude/settings.local.json
+
+# Datos geográficos de gran tamaño (se descargan aparte; ver data/README.md)
+data/*
+!data/README.md

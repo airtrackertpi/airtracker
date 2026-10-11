@@ -5,6 +5,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.boundaries.services import boundaries_loaded
 from apps.firms.client import FIRMS_SOURCES
 from apps.hysplit import params as hysplit_params
 from apps.hysplit.models import Run
@@ -54,6 +55,7 @@ class ConfigView(APIView):
                     "max_area_deg2": settings.FIRMS_MAX_AREA_DEG2,
                 },
                 "sisaire": {"mode": settings.SISAIRE_MODE},
+                "boundaries": {"loaded": boundaries_loaded()},
             }
         )
 

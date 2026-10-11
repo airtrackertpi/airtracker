@@ -204,3 +204,8 @@ CELERY_BEAT_SCHEDULE["sisaire-sync-stations"] = {
     "task": "apps.sisaire.tasks.sync_stations_task",
     "schedule": SISAIRE_SYNC_INTERVAL,
 }
+
+# --- Límites administrativos (DANE) --------------------------------------------
+
+# Carpeta con las capas del MGN montada en el contenedor (ver data/README.md).
+DANE_BOUNDARIES_DIR = env_str("DANE_BOUNDARIES_DIR", "/data/dane/MGN2021")

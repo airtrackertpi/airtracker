@@ -1,3 +1,7 @@
+import pytest
+
+
+@pytest.mark.django_db
 def test_config_exposes_modes_options_and_limits(client, settings):
     settings.HYSPLIT_MODE = "mock"
     settings.SISAIRE_MODE = "fixture"
@@ -13,3 +17,4 @@ def test_config_exposes_modes_options_and_limits(client, settings):
     assert body["firms"]["configured"] is False
     assert "VIIRS_SNPP_NRT" in body["firms"]["sources"]
     assert body["sisaire"]["mode"] == "fixture"
+    assert body["boundaries"] == {"loaded": False}

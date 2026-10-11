@@ -11,4 +11,5 @@ urlpatterns = [
     path("api/", include("apps.firms.urls")),
     path("api/", include("apps.sisaire.urls")),
     path("api/", include("apps.hysplit.urls")),
+    path("api/", include("apps.boundaries.urls")),
 ]
