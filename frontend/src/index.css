@@ -175,8 +175,21 @@ button:focus-visible {
   margin-bottom: 0.5rem;
 }
 
-.field-row > label {
+/* Los campos se reparten el ancho disponible en lugar de usar el ancho mínimo
+   que el navegador da a cada input (unos 20 caracteres). */
+.field-row > label,
+.field-row > input {
   flex: 1;
+  min-width: 0;
+}
+
+.field-row > label > input,
+.field-row > label > select {
+  width: 100%;
+}
+
+.field-row > button {
+  flex: none;
 }
 
 .field {
