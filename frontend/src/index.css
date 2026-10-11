@@ -1,24 +1,37 @@
+/* Tema oscuro (paleta del diseño de referencia). El mapa base conserva sus
+   colores; solo cambian la interfaz y los controles. */
 :root {
-  --color-primary: #0f5c7a;
-  --color-primary-dark: #0b4459;
-  --color-text: #1d2a33;
-  --color-muted: #5b6b76;
-  --color-border: #d5dde2;
-  --color-surface: #ffffff;
-  --color-background: #f3f6f8;
-  --color-warning-bg: #fff4d6;
-  --color-warning-border: #e6b84c;
-  --color-warning-text: #6b4e00;
-  --color-error-bg: #fdecec;
-  --color-error-border: #e08a8a;
-  --color-error-text: #8a1c1c;
-  --color-success-bg: #e6f4ea;
-  --color-success-text: #1e5b2e;
-  --color-info-bg: #e7f1f7;
-  --color-info-text: #0b4459;
-  --radius: 6px;
+  --ink-950: #070d14;
+  --ink-900: #0b141d;
+  --ink-800: #111d29;
+  --ink-700: #1a2a3a;
+  --ink-600: #243649;
+  --accent-400: #38e0c0;
+  --accent-500: #14c8a4;
+  --accent-600: #0ea588;
+  --on-accent: #04211b;
 
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --color-text: #d7e2ee;
+  --color-heading: #f1f6fa;
+  --color-muted: #8ba3b8;
+  --color-border: var(--ink-600);
+  --color-surface: var(--ink-900);
+  --color-surface-raised: var(--ink-800);
+  --color-background: var(--ink-950);
+  --color-warning-bg: #2b2108;
+  --color-warning-border: #8a6d1a;
+  --color-warning-text: #f5c95c;
+  --color-error-bg: #2d1214;
+  --color-error-border: #7a2a2e;
+  --color-error-text: #ff9b9b;
+  --color-success-bg: #0d2a22;
+  --color-success-text: #5ee3b5;
+  --color-info-bg: #0f2433;
+  --color-info-text: #7cc4ef;
+  --radius: 8px;
+
+  color-scheme: dark;
+  font-family: Inter, system-ui, 'Segoe UI', Roboto, sans-serif;
   font-size: 15px;
   line-height: 1.45;
   color: var(--color-text);
@@ -32,6 +45,20 @@
 body {
   margin: 0;
   background: var(--color-background);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ink-600);
+  border-radius: 8px;
+}
+
+a {
+  color: var(--accent-400);
 }
 
 /* --- Estructura --------------------------------------------------------- */
@@ -48,8 +75,8 @@ body {
   justify-content: space-between;
   gap: 1rem;
   padding: 0.6rem 1rem;
-  background: var(--color-primary);
-  color: #fff;
+  background: var(--ink-900);
+  border-bottom: 1px solid var(--color-border);
 }
 
 .brand {
@@ -60,18 +87,19 @@ body {
 
 .brand h1 {
   margin: 0;
-  font-size: 1.25rem;
+  font-size: 1.15rem;
+  color: var(--color-heading);
 }
 
 .brand p {
   margin: 0;
-  font-size: 0.85rem;
-  opacity: 0.85;
+  font-size: 0.8rem;
+  color: var(--color-muted);
 }
 
 .disclaimer {
   padding: 0.45rem 1rem;
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   background: var(--color-warning-bg);
   border-bottom: 1px solid var(--color-warning-border);
   color: var(--color-warning-text);
@@ -86,18 +114,27 @@ body {
 .sidebar {
   overflow-y: auto;
   padding: 0.75rem;
-  background: var(--color-background);
+  background: var(--ink-900);
   border-right: 1px solid var(--color-border);
 }
 
 .map-area {
   position: relative;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.map-container {
+  position: relative;
+  flex: 1;
+  min-height: 0;
 }
 
 .map {
   height: 100%;
   width: 100%;
+  background: var(--ink-950);
 }
 
 @media (max-width: 900px) {
@@ -111,7 +148,7 @@ body {
 
   .map-area {
     order: -1;
-    height: 60vh;
+    height: 70vh;
   }
 
   .sidebar {
@@ -122,7 +159,7 @@ body {
 /* --- Paneles y formularios ---------------------------------------------- */
 
 .panel {
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: 0.75rem 0.85rem;
@@ -130,21 +167,25 @@ body {
 }
 
 .panel h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1rem;
-  color: var(--color-primary-dark);
+  margin: 0 0 0.55rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-400);
 }
 
 .panel h3 {
   margin: 0.75rem 0 0.35rem;
-  font-size: 0.9rem;
+  font-size: 0.85rem;
+  color: var(--color-heading);
 }
 
 label {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.85rem;
+  gap: 0.25rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--color-muted);
 }
@@ -152,20 +193,35 @@ label {
 input,
 select {
   font: inherit;
+  font-size: 0.85rem;
   font-weight: 400;
   color: var(--color-text);
-  padding: 0.35rem 0.5rem;
+  padding: 0.4rem 0.55rem;
   border: 1px solid var(--color-border);
-  border-radius: 4px;
-  background: #fff;
+  border-radius: 6px;
+  background: var(--ink-900);
   min-width: 0;
 }
 
+input::placeholder {
+  color: #5f7486;
+}
+
 input:focus,
-select:focus,
+select:focus {
+  outline: none;
+  border-color: var(--accent-500);
+  box-shadow: 0 0 0 3px rgb(20 200 164 / 0.18);
+}
+
 button:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: 1px;
+  outline: 2px solid var(--accent-400);
+  outline-offset: 2px;
+}
+
+input[type='checkbox'],
+input[type='radio'] {
+  accent-color: var(--accent-500);
 }
 
 .field-row {
@@ -203,17 +259,18 @@ fieldset {
 }
 
 legend {
-  font-size: 0.85rem;
+  font-size: 0.78rem;
   font-weight: 600;
   color: var(--color-muted);
-  margin-bottom: 0.2rem;
+  margin-bottom: 0.25rem;
 }
 
 .checkbox-list label,
 .radio-row label {
   flex-direction: row;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
+  font-size: 0.85rem;
   font-weight: 400;
   color: var(--color-text);
 }
@@ -227,50 +284,61 @@ legend {
 button {
   font: inherit;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: 6px;
   padding: 0.4rem 0.8rem;
 }
 
 .button-primary {
-  background: var(--color-primary);
-  border: 1px solid var(--color-primary);
-  color: #fff;
-  font-weight: 600;
+  background: var(--accent-500);
+  border: 1px solid var(--accent-500);
+  color: var(--on-accent);
+  font-weight: 700;
   width: 100%;
+  padding: 0.6rem 0.8rem;
 }
 
 .button-primary:hover:not(:disabled) {
-  background: var(--color-primary-dark);
+  background: var(--accent-400);
 }
 
 .button-secondary {
-  background: #fff;
-  border: 1px solid var(--color-primary);
-  color: var(--color-primary);
+  background: var(--ink-700);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.button-secondary:hover:not(:disabled) {
+  background: var(--ink-600);
 }
 
 button:disabled {
   cursor: not-allowed;
-  opacity: 0.6;
+  opacity: 0.55;
 }
 
 .link-button {
   background: none;
   border: none;
   padding: 0;
-  color: var(--color-primary);
+  color: var(--accent-400);
   text-decoration: underline;
 }
 
 .hint {
   margin: 0.35rem 0;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--color-muted);
+}
+
+.hint strong {
+  color: var(--accent-400);
 }
 
 .field-error {
   margin: 0.2rem 0 0.4rem;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: var(--color-error-text);
 }
 
@@ -278,8 +346,8 @@ button:disabled {
 .alert {
   margin: 0.4rem 0;
   padding: 0.45rem 0.6rem;
-  border-radius: 4px;
-  font-size: 0.85rem;
+  border-radius: 6px;
+  font-size: 0.82rem;
 }
 
 .notice {
@@ -318,18 +386,20 @@ button:disabled {
   display: inline-block;
   padding: 0.15rem 0.55rem;
   border-radius: 999px;
-  font-size: 0.78rem;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
 .badge-warning {
   background: var(--color-warning-bg);
   color: var(--color-warning-text);
+  border: 1px solid var(--color-warning-border);
 }
 
 .badge-error {
   background: var(--color-error-bg);
   color: var(--color-error-text);
+  border: 1px solid var(--color-error-border);
 }
 
 .badge-queued,
@@ -371,7 +441,7 @@ button:disabled {
 .details {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   margin: 0.4rem 0;
 }
 
@@ -423,14 +493,14 @@ button:disabled {
 }
 
 .popup {
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   min-width: 220px;
 }
 
 .popup-title {
   font-weight: 700;
   margin-bottom: 0.3rem;
-  color: var(--color-primary-dark);
+  color: var(--accent-400);
 }
 
 .popup table {
@@ -451,6 +521,58 @@ button:disabled {
   color: var(--color-warning-text);
 }
 
+/* Controles de Leaflet en tema oscuro. */
+.leaflet-container {
+  font: inherit;
+}
+
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip,
+.leaflet-tooltip {
+  background: var(--ink-900);
+  color: var(--color-text);
+  border: 1px solid var(--color-border);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+.leaflet-tooltip-top::before {
+  border-top-color: var(--color-border);
+}
+
+.leaflet-container a.leaflet-popup-close-button {
+  color: var(--color-muted);
+}
+
+.leaflet-bar a,
+.leaflet-bar a:hover {
+  background: var(--ink-900);
+  color: var(--color-text);
+  border-bottom-color: var(--color-border);
+}
+
+.leaflet-bar {
+  border: 1px solid var(--color-border) !important;
+}
+
+.leaflet-control-layers {
+  background: var(--ink-900);
+  color: var(--color-text);
+  border: 1px solid var(--color-border) !important;
+}
+
+.leaflet-control-layers-separator {
+  border-top-color: var(--color-border);
+}
+
+.leaflet-control-attribution {
+  background: rgb(11 20 29 / 0.85) !important;
+  color: var(--color-muted);
+}
+
+.leaflet-control-attribution a {
+  color: var(--accent-400);
+}
+
 /* --- Leyenda ------------------------------------------------------------ */
 
 .map-legend {
@@ -458,12 +580,12 @@ button:disabled {
   left: 0.6rem;
   bottom: 1.6rem;
   z-index: 1000;
-  background: rgb(255 255 255 / 0.94);
+  background: rgb(11 20 29 / 0.92);
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   padding: 0.45rem 0.6rem;
-  font-size: 0.78rem;
-  box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
+  font-size: 0.75rem;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
 }
 
 .legend-item {
@@ -502,6 +624,9 @@ button:disabled {
   width: 13px;
   height: 13px;
   border-width: 2px;
+  border-color: var(--color-text);
+  background: transparent;
+  box-shadow: none;
 }
 
 .legend-line {
@@ -523,13 +648,14 @@ button:disabled {
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.35rem 0;
+  padding: 0.4rem 0.3rem;
   border-top: 1px solid var(--color-border);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
 }
 
 .run-list li.selected {
-  background: var(--color-info-bg);
+  background: var(--ink-700);
+  border-radius: 6px;
 }
 
 .run-summary {
@@ -544,7 +670,7 @@ button:disabled {
 .quota-bar {
   height: 6px;
   border-radius: 3px;
-  background: var(--color-border);
+  background: var(--ink-600);
   overflow: hidden;
   margin: 0.25rem 0;
 }
@@ -552,5 +678,5 @@ button:disabled {
 .quota-bar > span {
   display: block;
   height: 100%;
-  background: var(--color-primary);
+  background: var(--accent-500);
 }

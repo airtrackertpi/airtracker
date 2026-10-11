@@ -181,23 +181,25 @@ function App() {
         </aside>
 
         <main className="map-area">
-          <MapView
-            origin={origin}
-            hotspots={hotspots.data && { data: hotspots.data, version: hotspots.version }}
-            stations={stations.data && { data: stations.data, version: stations.version }}
-            trajectories={
-              tracking.trajectories && {
-                data: tracking.trajectories,
-                version: tracking.trajectories.metadata.run_id,
+          <div className="map-container">
+            <MapView
+              origin={origin}
+              hotspots={hotspots.data && { data: hotspots.data, version: hotspots.version }}
+              stations={stations.data && { data: stations.data, version: stations.version }}
+              trajectories={
+                tracking.trajectories && {
+                  data: tracking.trajectories,
+                  version: tracking.trajectories.metadata.run_id,
+                }
               }
-            }
-            trajectoryHeights={trajectoryHeights}
-            fitRequest={fitRequest}
-            onPickOrigin={setOrigin}
-            onBoundsChange={setBounds}
-            onOverlayToggle={handleOverlayToggle}
-          />
-          <Legend heights={tracking.trajectories ? trajectoryHeights : []} />
+              trajectoryHeights={trajectoryHeights}
+              fitRequest={fitRequest}
+              onPickOrigin={setOrigin}
+              onBoundsChange={setBounds}
+              onOverlayToggle={handleOverlayToggle}
+            />
+            <Legend heights={tracking.trajectories ? trajectoryHeights : []} />
+          </div>
         </main>
       </div>
     </div>
