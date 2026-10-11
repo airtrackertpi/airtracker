@@ -1,12 +1,20 @@
-import type { LayersControlEvent, LeafletMouseEvent, Map as LeafletMap } from 'leaflet'
+import L, { type LayersControlEvent, type LeafletMouseEvent, type Map as LeafletMap } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { useEffect, type ReactNode } from 'react'
-import { LayerGroup, LayersControl, MapContainer, TileLayer, useMapEvents } from 'react-leaflet'
-import type { HotspotCollection, StationCollection } from '../api/types'
+import { useEffect } from 'react'
+import {
+  LayerGroup,
+  LayersControl,
+  MapContainer,
+  TileLayer,
+  useMap,
+  useMapEvents,
+} from 'react-leaflet'
+import type { HotspotCollection, StationCollection, TrajectoryCollection } from '../api/types'
 import { INITIAL_CENTER, INITIAL_ZOOM, OVERLAYS, TILE_ATTRIBUTION, TILE_URL } from '../config'
 import { HotspotLayer } from '../layers/HotspotLayer'
 import { OriginMarker } from '../layers/OriginMarker'
 import { StationLayer } from '../layers/StationLayer'
+import { TrajectoryLayer } from '../layers/TrajectoryLayer'
 import { clampBounds, type Bounds, type LatLng } from '../utils/geo'
 
 export interface Versioned<T> {
@@ -46,18 +54,33 @@ function MapEvents({ onPickOrigin, onBoundsChange, onOverlayToggle }: MapEventsP
   return null
 }
 
+/** Encuadra el mapa en la trayectoria cada vez que cambia trigger. */
+function FitToTrajectory({ data, trigger }: { data: TrajectoryCollection; trigger: string }) {
+  const map = useMap()
+  useEffect(() => {
+    const bounds = L.geoJSON(data).getBounds()
+    if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 9 })
+  }, [map, data, trigger])
+  return null
+}
+
 interface MapViewProps extends MapEventsProps {
   origin: LatLng | null
   hotspots: Versioned<HotspotCollection> | null
   stations: Versioned<StationCollection> | null
-  children?: ReactNode
+  trajectories: Versioned<TrajectoryCollection> | null
+  trajectoryHeights: number[]
+  /** Se incrementa para volver a encuadrar la trayectoria a pedido del usuario. */
+  fitRequest: number
 }
 
 export function MapView({
   origin,
   hotspots,
   stations,
-  children,
+  trajectories,
+  trajectoryHeights,
+  fitRequest,
   onPickOrigin,
   onBoundsChange,
   onOverlayToggle,
@@ -78,9 +101,25 @@ export function MapView({
             {stations && <StationLayer data={stations.data} version={stations.version} />}
           </LayerGroup>
         </LayersControl.Overlay>
-        {children}
+        <LayersControl.Overlay checked name={OVERLAYS.trajectories}>
+          <LayerGroup>
+            {trajectories && (
+              <TrajectoryLayer
+                data={trajectories.data}
+                heights={trajectoryHeights}
+                version={trajectories.version}
+              />
+            )}
+          </LayerGroup>
+        </LayersControl.Overlay>
       </LayersControl>
       {origin && <OriginMarker origin={origin} />}
+      {trajectories && (
+        <FitToTrajectory
+          data={trajectories.data}
+          trigger={`${trajectories.version}-${fitRequest}`}
+        />
+      )}
       <MapEvents
         onPickOrigin={onPickOrigin}
         onBoundsChange={onBoundsChange}

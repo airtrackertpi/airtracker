@@ -12,6 +12,12 @@ export const INITIAL_ZOOM = 6
 /** Colores por altura, en el orden que usa HYSPLIT en sus gráficos (rojo, azul, verde). */
 export const TRAJECTORY_COLORS = ['#c92a2a', '#1971c2', '#2b8a3e']
 
+/** Color de una altura según su posición entre las alturas (ordenadas) de la corrida. */
+export function trajectoryColor(heights: number[], height: number): string {
+  const index = Math.max(0, heights.indexOf(height))
+  return TRAJECTORY_COLORS[index % TRAJECTORY_COLORS.length]
+}
+
 /** Nombres de las capas en el control de capas. */
 export const OVERLAYS = {
   hotspots: 'Focos de calor (FIRMS)',

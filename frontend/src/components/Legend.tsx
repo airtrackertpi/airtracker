@@ -1,4 +1,4 @@
-import { TRAJECTORY_COLORS } from '../config'
+import { trajectoryColor } from '../config'
 
 export function Legend({ heights }: { heights: number[] }) {
   return (
@@ -15,11 +15,11 @@ export function Legend({ heights }: { heights: number[] }) {
       <div className="legend-item">
         <span className="legend-symbol origin-icon" /> Origen seleccionado
       </div>
-      {heights.map((height, index) => (
+      {heights.map((height) => (
         <div className="legend-item" key={height}>
           <span
             className="legend-symbol legend-line"
-            style={{ background: TRAJECTORY_COLORS[index % TRAJECTORY_COLORS.length] }}
+            style={{ background: trajectoryColor(heights, height) }}
           />
           Trayectoria a {height.toLocaleString('es-CO')} m
         </div>
