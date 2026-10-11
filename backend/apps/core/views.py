@@ -5,6 +5,10 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.firms.client import FIRMS_SOURCES
+from apps.hysplit import params as hysplit_params
+from apps.hysplit.models import Run
+
 
 def _check_database() -> str:
     try:
@@ -23,6 +27,35 @@ def _check_cache() -> str:
     except Exception as exc:
         return f"error: {exc.__class__.__name__}"
     return "ok"
+
+
+class ConfigView(APIView):
+    """Modos activos, opciones y límites que necesita la interfaz."""
+
+    def get(self, request: Request) -> Response:
+        return Response(
+            {
+                "hysplit": {
+                    "mode": settings.HYSPLIT_MODE,
+                    "datasets": [
+                        {"code": code, "label": Run.Dataset(code).label}
+                        for code in hysplit_params.DATASETS
+                    ],
+                    "max_duration_hours": hysplit_params.MAX_DURATION_HOURS,
+                    "max_heights": hysplit_params.MAX_HEIGHTS,
+                    "max_height_m": hysplit_params.MAX_HEIGHT_M,
+                    "coord_decimals": settings.HYSPLIT_COORD_DECIMALS,
+                },
+                "firms": {
+                    "configured": bool(settings.FIRMS_MAP_KEY),
+                    "sources": list(FIRMS_SOURCES),
+                    "default_sources": settings.FIRMS_DEFAULT_SOURCES,
+                    "max_days": settings.FIRMS_MAX_DAYS,
+                    "max_area_deg2": settings.FIRMS_MAX_AREA_DEG2,
+                },
+                "sisaire": {"mode": settings.SISAIRE_MODE},
+            }
+        )
 
 
 class HealthView(APIView):

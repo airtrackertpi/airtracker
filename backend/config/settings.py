@@ -174,6 +174,13 @@ HYSPLIT_MOCK_QUEUED_SECONDS = env_int("HYSPLIT_MOCK_QUEUED_SECONDS", 4)
 HYSPLIT_MOCK_RUNNING_SECONDS = env_int("HYSPLIT_MOCK_RUNNING_SECONDS", 10)
 HYSPLIT_MOCK_FAILURE_RATE = env_float("HYSPLIT_MOCK_FAILURE_RATE", 0.0)
 
+# Reanuda corridas en curso que hayan quedado sin seguimiento (p. ej., tras
+# reiniciar el worker).
+CELERY_BEAT_SCHEDULE["hysplit-resume-stalled-runs"] = {
+    "task": "apps.hysplit.tasks.resume_stalled_runs_task",
+    "schedule": timedelta(minutes=5),
+}
+
 # --- FIRMS (NASA) --------------------------------------------------------------
 
 FIRMS_MAP_KEY = env_str("FIRMS_MAP_KEY")

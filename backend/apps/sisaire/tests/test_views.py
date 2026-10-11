@@ -1,11 +1,13 @@
 import pytest
 from django.core.management import call_command
 
+pytestmark = pytest.mark.django_db
+
 URL = "/api/stations/"
 
 
 @pytest.fixture
-def sample_stations(db, settings):
+def sample_stations(settings):
     settings.SISAIRE_MODE = "fixture"
     call_command("sync_stations")
 
