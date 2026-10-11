@@ -10,9 +10,11 @@ function isActive(status: string): boolean {
 }
 
 function stationIcon(status: string): L.DivIcon {
+  // Leaflet posiciona el ícono con transform; el rombo rota en un elemento interno.
   return L.divIcon({
     className: `station-icon ${isActive(status) ? 'station-active' : 'station-inactive'}`,
-    iconSize: [14, 14],
+    html: '<span class="station-diamond"></span>',
+    iconSize: [16, 16],
   })
 }
 

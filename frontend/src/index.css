@@ -378,18 +378,25 @@ button:disabled {
 /* --- Marcadores y ventanas del mapa ------------------------------------- */
 
 .station-icon {
-  width: 14px;
-  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.station-diamond {
+  display: block;
+  width: 12px;
+  height: 12px;
   transform: rotate(45deg);
   border: 2px solid #fff;
   box-shadow: 0 0 0 1px #0b2a3a;
 }
 
-.station-active {
+.station-active .station-diamond {
   background: #1971c2;
 }
 
-.station-inactive {
+.station-inactive .station-diamond {
   background: #868e96;
 }
 
@@ -468,9 +475,14 @@ button:disabled {
 }
 
 .legend-symbol.station-icon {
-  width: 10px;
-  height: 10px;
-  margin: 0 2px;
+  width: 13px;
+  height: 13px;
+}
+
+.legend-symbol .station-diamond {
+  width: 9px;
+  height: 9px;
+  border-width: 1px;
 }
 
 .legend-symbol.origin-icon {
