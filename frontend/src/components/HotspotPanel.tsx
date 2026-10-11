@@ -2,6 +2,8 @@ import type { AppConfig } from '../api/types'
 import { FIRMS_SOURCE_LABELS } from '../config'
 import type { HotspotFilters, HotspotState } from '../hooks/useHotspots'
 import { todayUtc } from '../utils/time'
+import { HELP } from '../help'
+import { InfoTip } from './InfoTip'
 
 interface HotspotPanelProps {
   config: AppConfig
@@ -50,7 +52,9 @@ export function HotspotPanel({ config, filters, onChange, state, enabled }: Hots
     <>
       <div className="field-row">
         <label>
-          Desde (UTC)
+          <span className="label-text">
+            Desde (UTC) <InfoTip label="fechas de focos de calor">{HELP.hotspotDates}</InfoTip>
+          </span>
           <input
             type="date"
             value={filters.start}
@@ -69,7 +73,9 @@ export function HotspotPanel({ config, filters, onChange, state, enabled }: Hots
         </label>
       </div>
       <fieldset className="checkbox-list">
-        <legend>Fuentes</legend>
+        <legend>
+          Fuentes <InfoTip label="fuentes FIRMS">{HELP.hotspotSources}</InfoTip>
+        </legend>
         {config.firms.sources.map((source) => (
           <label key={source}>
             <input

@@ -940,3 +940,53 @@ button:disabled {
   border-color: var(--accent-500);
   background: rgb(20 200 164 / 0.15);
 }
+
+/* --- Ayudas "?" --------------------------------------------------------- */
+
+.label-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.infotip {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.infotip-icon {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--ink-600);
+  color: var(--color-muted);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  cursor: help;
+}
+
+.infotip-icon:hover,
+.infotip-icon:focus-visible {
+  background: var(--accent-600);
+  color: var(--on-accent);
+}
+
+.infotip-box {
+  position: fixed;
+  z-index: 3000;
+  padding: 0.5rem 0.65rem;
+  background: var(--ink-950);
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.55);
+  color: var(--color-text);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+}

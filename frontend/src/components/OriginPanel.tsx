@@ -2,6 +2,8 @@ import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { placeLabel, type OriginPlace } from '../hooks/useOriginPlace'
 import { parseCoordinate, precisionKm, type LatLng } from '../utils/geo'
 import { formatCoordinates } from '../utils/popup'
+import { HELP } from '../help'
+import { InfoTip } from './InfoTip'
 import { MunicipalitySearch } from './MunicipalitySearch'
 
 type Tab = 'click' | 'municipality' | 'coordinates'
@@ -170,7 +172,8 @@ export function OriginPanel({
       {coordDecimals !== null && (
         <p className="hint">
           Para aprovechar la caché, las coordenadas se redondean a {coordDecimals} decimales (≈{' '}
-          {precisionKm(coordDecimals)}) antes de calcular la trayectoria.
+          {precisionKm(coordDecimals)}) antes de calcular la trayectoria.{' '}
+          <InfoTip label="caché de corridas">{HELP.cache}</InfoTip>
         </p>
       )}
     </>

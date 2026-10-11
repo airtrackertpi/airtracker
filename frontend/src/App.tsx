@@ -3,6 +3,8 @@ import { errorMessage, isAbortError } from './api/client'
 import { api } from './api/endpoints'
 import type { AppConfig, Run, RunOutcome, RunRequestResponse } from './api/types'
 import { AttributePanel } from './components/AttributePanel'
+import { InfoTip } from './components/InfoTip'
+import { HELP } from './help'
 import { Disclaimer, Header } from './components/Header'
 import { HotspotPanel } from './components/HotspotPanel'
 import { Legend } from './components/Legend'
@@ -139,7 +141,9 @@ function App() {
             </p>
           )}
           <section className="panel">
-            <h2>Ubicación de origen</h2>
+            <h2>
+              Ubicación de origen <InfoTip label="origen">{HELP.origin}</InfoTip>
+            </h2>
             <OriginPanel
               origin={origin}
               place={originPlace}
@@ -165,7 +169,9 @@ function App() {
 
           {currentRun && (
             <section className="panel">
-              <h2>Estado de la corrida</h2>
+              <h2>
+              Estado de la corrida <InfoTip label="estados de la corrida">{HELP.runStatus}</InfoTip>
+            </h2>
               <RunStatusPanel
                 run={currentRun}
                 outcome={selection?.outcome}
@@ -179,7 +185,9 @@ function App() {
           )}
 
           <section className="panel">
-            <h2>Histórico y cuota</h2>
+            <h2>
+              Histórico y cuota <InfoTip label="cuota de NOAA">{HELP.quota}</InfoTip>
+            </h2>
             <QuotaIndicator quota={quota.data} />
             <RunHistory
               page={history.data}
@@ -205,7 +213,9 @@ function App() {
           </section>
 
           <section className="panel">
-            <h2>Estaciones SISAIRE</h2>
+            <h2>
+              Estaciones SISAIRE <InfoTip label="estaciones SISAIRE">{HELP.stations}</InfoTip>
+            </h2>
             <StationPanel data={stations.data} error={stations.error} onReload={stations.reload} />
           </section>
         </aside>

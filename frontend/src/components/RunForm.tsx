@@ -2,9 +2,11 @@ import { useState, type FormEvent } from 'react'
 import { ApiError, errorMessage } from '../api/client'
 import { api } from '../api/endpoints'
 import type { AppConfig, Direction, RunRequestResponse } from '../api/types'
+import { HELP } from '../help'
 import type { LatLng } from '../utils/geo'
 import { formatCoordinates } from '../utils/popup'
 import { formatColombia, shiftDate, todayUtc, utcDateTime } from '../utils/time'
+import { InfoTip } from './InfoTip'
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
 
@@ -75,7 +77,9 @@ export function RunForm({ config, origin, originLabel, onSubmitted }: RunFormPro
 
       <div className="field-row">
         <label>
-          Fecha de inicio (UTC)
+          <span className="label-text">
+            Fecha de inicio (UTC) <InfoTip label="fecha y hora de inicio">{HELP.startTime}</InfoTip>
+          </span>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </label>
         <label>
@@ -94,7 +98,9 @@ export function RunForm({ config, origin, originLabel, onSubmitted }: RunFormPro
       {fieldError('start_hour')}
 
       <fieldset className="radio-row">
-        <legend>Dirección</legend>
+        <legend>
+          Dirección <InfoTip label="dirección">{HELP.direction}</InfoTip>
+        </legend>
         <label>
           <input
             type="radio"
@@ -117,7 +123,9 @@ export function RunForm({ config, origin, originLabel, onSubmitted }: RunFormPro
 
       <div className="field-row">
         <label>
-          Duración (horas)
+          <span className="label-text">
+            Duración (h) <InfoTip label="duración">{HELP.duration}</InfoTip>
+          </span>
           <input
             type="number"
             min={1}
@@ -127,7 +135,9 @@ export function RunForm({ config, origin, originLabel, onSubmitted }: RunFormPro
           />
         </label>
         <label>
-          Dataset meteorológico
+          <span className="label-text">
+            Dataset <InfoTip label="dataset meteorológico">{HELP.dataset}</InfoTip>
+          </span>
           <select value={dataset} onChange={(e) => setDataset(e.target.value)}>
             {config.hysplit.datasets.map((option) => (
               <option key={option.code} value={option.code}>
@@ -145,7 +155,10 @@ export function RunForm({ config, origin, originLabel, onSubmitted }: RunFormPro
       </p>
 
       <fieldset>
-        <legend>Alturas iniciales (m sobre el terreno, hasta {maxHeights})</legend>
+        <legend>
+          Alturas iniciales (m sobre el terreno, hasta {maxHeights}){' '}
+          <InfoTip label="alturas iniciales">{HELP.heights}</InfoTip>
+        </legend>
         <div className="field-row">
           {heights.slice(0, maxHeights).map((value, index) => (
             <input

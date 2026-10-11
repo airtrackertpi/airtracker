@@ -7,8 +7,10 @@ import type {
   TrajectoryNodeProperties,
 } from '../api/types'
 import { trajectoryColor } from '../config'
+import { HELP } from '../help'
 import { formatCoordinates, formatNumber } from '../utils/popup'
 import { formatColombia, formatUtc } from '../utils/time'
+import { InfoTip } from './InfoTip'
 
 interface AttributePanelProps {
   run: Run | null
@@ -256,11 +258,17 @@ export function AttributePanel({ run, trajectories, open, onToggle, actions }: A
                   <InputAttributes run={run} trajectories={trajectories} />
                 </div>
                 <div>
-                  <h3>Atributos de salida</h3>
+                  <h3>
+                    Atributos de salida{' '}
+                    <InfoTip label="atributos de salida">{HELP.outputAttributes}</InfoTip>
+                  </h3>
                   <OutputAttributes trajectories={trajectories} heights={heights} />
                 </div>
               </div>
-              <h3>Puntos de la trayectoria</h3>
+              <h3>
+                Puntos de la trayectoria{' '}
+                <InfoTip label="puntos de la trayectoria">{HELP.points}</InfoTip>
+              </h3>
               <PointsTable key={run.id} trajectories={trajectories} heights={heights} />
             </>
           ) : (

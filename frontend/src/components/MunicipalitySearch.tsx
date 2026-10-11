@@ -2,6 +2,8 @@ import { useEffect, useId, useState, type KeyboardEvent } from 'react'
 import { errorMessage, isAbortError } from '../api/client'
 import { api } from '../api/endpoints'
 import type { Municipality } from '../api/types'
+import { HELP } from '../help'
+import { InfoTip } from './InfoTip'
 
 const MIN_LENGTH = 2
 const DEBOUNCE_MS = 250
@@ -90,7 +92,9 @@ export function MunicipalitySearch({ onSelect }: MunicipalitySearchProps) {
   return (
     <div className="combobox">
       <label>
-        Municipio
+        <span className="label-text">
+          Municipio <InfoTip label="búsqueda de municipios">{HELP.municipality}</InfoTip>
+        </span>
         <input
           role="combobox"
           aria-autocomplete="list"

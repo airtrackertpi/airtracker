@@ -1,0 +1,61 @@
+/**
+ * Textos de los íconos "?" de la interfaz. Se mantienen juntos para revisarlos
+ * fácilmente. Fuentes: guía de la READY Web API (docs/), documentación de
+ * FIRMS y docs/decisiones-tecnicas.md.
+ */
+export const HELP = {
+  origin:
+    'Punto donde empieza el cálculo: la masa de aire llega a él (backward) o sale de él ' +
+    '(forward). Coordenadas en grados decimales, WGS 84.',
+  municipality:
+    'Busca en los límites oficiales del DANE (Marco Geoestadístico Nacional 2021). Al elegir ' +
+    'un municipio, el origen se ubica en su centroide; si el centroide cae fuera del ' +
+    'municipio, en un punto interior. En municipios extensos puede quedar lejos del casco ' +
+    'urbano.',
+  cache:
+    'Dos solicitudes con el mismo origen redondeado, fecha y hora, dirección, duración, ' +
+    'alturas y dataset comparten el resultado guardado, sin consumir cuota de NOAA.',
+  startTime:
+    'Momento en que la masa de aire está en el origen. HYSPLIT trabaja en UTC; Colombia es ' +
+    'UTC−5 (07:00 hora local = 12:00 UTC). La API solo acepta horas enteras.',
+  direction:
+    'Backward (retrotrayectoria): de dónde venía el aire que llega al origen. Forward: hacia ' +
+    'dónde se mueve el aire que sale del origen.',
+  duration:
+    'Horas simuladas hacia atrás o hacia adelante, entre 1 y 120 (límite de la READY Web API). ' +
+    'La incertidumbre de la trayectoria aumenta con la duración.',
+  dataset:
+    'Datos meteorológicos que alimentan el modelo. GDAS1: archivo histórico global de 1° ' +
+    '(unos 111 km) desde diciembre de 2004, para fechas pasadas. GFS: pronóstico global de 1°. ' +
+    'GFS 0,25°: pronóstico global de unos 28 km. Los datasets de mayor resolución solo cubren ' +
+    'EE. UU.',
+  heights:
+    'Altura sobre el nivel del terreno (AGL) donde empieza cada trayectoria; hasta 3 por ' +
+    'corrida. Cerca de la superficie (10–100 m) representa el aire a nivel del suelo; ' +
+    'entre 500 y 1.500 m suele quedar dentro de la capa de mezcla durante el día.',
+  runStatus:
+    'En cola: esperando turno en NOAA. Calculando: HYSPLIT está corriendo. Completada: ' +
+    'resultados guardados y disponibles en caché. Error: NOAA o la lectura de resultados ' +
+    'falló; puede volver a solicitarla.',
+  quota:
+    'NOAA permite 250 llamadas por día, contadas en hora del Este de EE. UU.; cada envío, ' +
+    'consulta de estado y descarga cuenta. Se reserva una parte para terminar las corridas en ' +
+    'curso. Las consultas servidas desde la caché no consumen cuota.',
+  hotspotDates:
+    'Rango de fechas en UTC, como las registra FIRMS. Se muestran los focos del área visible ' +
+    'del mapa.',
+  hotspotSources:
+    'VIIRS (satélites S-NPP, NOAA-20 y NOAA-21; píxel de 375 m) y MODIS (Terra y Aqua; 1 km). ' +
+    'NRT: casi tiempo real, para el periodo reciente. SP: procesamiento estándar, para fechas ' +
+    'antiguas.',
+  stations:
+    'Estaciones de calidad del aire del SISAIRE (IDEAM). Mientras se integra la herramienta de ' +
+    'scraping se muestran estaciones de ejemplo.',
+  outputAttributes:
+    'Valores geométricos de cada trayectoria: distancia medida sobre el elipsoide, altitud ' +
+    'sobre el terreno y divisiones del DANE que cruza la línea, en orden desde el origen. ' +
+    'Describen el recorrido; no implican relación causal entre capas.',
+  points:
+    'Nodos de la trayectoria cada hora. La hora relativa es negativa en una retrotrayectoria. ' +
+    'Altitud en metros sobre el terreno; la presión la calcula HYSPLIT en cada nodo.',
+} as const
