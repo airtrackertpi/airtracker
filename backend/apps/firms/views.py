@@ -1,0 +1,46 @@
+from rest_framework.request import Request
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.core import geojson
+from apps.firms.client import FirmsError, FirmsNotConfiguredError
+from apps.firms.serializers import HotspotQuerySerializer
+from apps.firms.services import HotspotQuery, ensure_hotspots, query_hotspots
+
+
+class HotspotListView(APIView):
+    """Focos de calor FIRMS de un área y un rango de fechas, en GeoJSON."""
+
+    def get(self, request: Request) -> Response:
+        params = HotspotQuerySerializer(data=request.query_params)
+        params.is_valid(raise_exception=True)
+        query = HotspotQuery(**params.validated_data)
+
+        try:
+            summary = ensure_hotspots(query)
+        except FirmsNotConfiguredError:
+            return Response(
+                {"detail": "FIRMS no está configurado: falta FIRMS_MAP_KEY en el archivo .env."},
+                status=503,
+            )
+        except FirmsError as exc:
+            return Response({"detail": f"No fue posible consultar FIRMS. {exc}"}, status=502)
+
+        features, truncated = query_hotspots(query)
+        return Response(
+            geojson.feature_collection(
+                features,
+                metadata={
+                    "bbox": str(query.bbox),
+                    "start": query.start.isoformat(),
+                    "end": query.end.isoformat(),
+                    "sources": query.sources,
+                    "count": len(features),
+                    "truncated": truncated,
+                    "downloaded_blocks": summary.downloaded_blocks,
+                    "cached_blocks": summary.cached_blocks,
+                    "warnings": summary.failed_blocks,
+                    "attribution": "NASA FIRMS (Fire Information for Resource Management System)",
+                },
+            )
+        )

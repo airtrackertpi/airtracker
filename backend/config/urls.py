@@ -8,4 +8,5 @@ admin.site.index_title = "Datos y auditoría"
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("api/", include("apps.core.urls")),
+    path("api/", include("apps.firms.urls")),
 ]
