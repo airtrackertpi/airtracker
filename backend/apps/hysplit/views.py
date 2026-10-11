@@ -10,6 +10,7 @@ from apps.hysplit.models import Run
 from apps.hysplit.quota import get_quota_status
 from apps.hysplit.serializers import RunCreateSerializer, RunSerializer
 from apps.hysplit.services import QuotaExceededError, request_run
+from apps.hysplit.summary import run_summary
 from apps.hysplit.throttles import RunCreateRateThrottle
 
 
@@ -103,6 +104,7 @@ class RunTrajectoriesView(APIView):
                     "direction": run.direction,
                     "simulated": run.simulated,
                     "attribution": attribution,
+                    "summary": run_summary(run),
                 },
             )
         )

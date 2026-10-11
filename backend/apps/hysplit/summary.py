@@ -1,0 +1,91 @@
+"""Atributos de salida de una corrida: distancia, altitudes y divisiones atravesadas.
+
+Solo describen la geometría de las trayectorias; no hacen análisis ni
+atribución causal (ver CLAUDE.md, "Lo que la app NO hace").
+"""
+
+from typing import Any
+
+from django.contrib.gis.db.models.functions import Length
+from django.db import connection
+
+from apps.boundaries.models import AdminDivision
+from apps.boundaries.services import boundaries_loaded, division_payload, municipality_at
+from apps.core import geojson
+from apps.hysplit.models import Run, Trajectory
+
+# Divisiones que cruza la línea, ordenadas por la posición (0 a 1 a lo largo de
+# la trayectoria, desde el origen) del punto de cruce más cercano al origen.
+CROSSED_DIVISIONS_SQL = f"""
+    SELECT d.dane_code, d.name, d.level, parent.name
+    FROM {AdminDivision._meta.db_table} d
+    JOIN {Trajectory._meta.db_table} t ON t.id = %s
+    LEFT JOIN {AdminDivision._meta.db_table} parent ON parent.id = d.parent_id
+    WHERE ST_Intersects(d.geometry, t.path)
+    ORDER BY ST_LineLocatePoint(
+        t.path,
+        ST_ClosestPoint(ST_Intersection(t.path, d.geometry), ST_StartPoint(t.path))
+    ), d.dane_code
+"""
+
+
+def _crossed_divisions(trajectory_id: int) -> tuple[list[dict], list[dict]]:
+    departments: list[dict[str, Any]] = []
+    municipalities: list[dict[str, Any]] = []
+    with connection.cursor() as cursor:
+        cursor.execute(CROSSED_DIVISIONS_SQL, [trajectory_id])
+        for code, name, level, parent_name in cursor.fetchall():
+            if level == AdminDivision.Level.DEPARTMENT:
+                departments.append({"dane_code": code, "name": name})
+            else:
+                municipalities.append({"dane_code": code, "name": name, "department": parent_name})
+    return departments, municipalities
+
+
+def _merge(groups: list[list[dict]]) -> list[dict]:
+    """Une listas conservando el primer orden de aparición y sin repetir."""
+    seen: set[str] = set()
+    merged = []
+    for group in groups:
+        for item in group:
+            if item["dane_code"] not in seen:
+                seen.add(item["dane_code"])
+                merged.append(item)
+    return merged
+
+
+def run_summary(run: Run) -> dict[str, Any]:
+    loaded = boundaries_loaded()
+    origin = municipality_at(run.latitude, run.longitude) if loaded else None
+    trajectories = []
+    for trajectory in (
+        run.trajectories.annotate(length=Length("path")).prefetch_related("points").all()
+    ):
+        points = list(trajectory.points.all())
+        altitudes = [point.altitude_m for point in points]
+        end = points[-1]
+        departments, municipalities = _crossed_divisions(trajectory.pk) if loaded else ([], [])
+        trajectories.append(
+            {
+                "height_m": trajectory.height_m,
+                "distance_km": round(trajectory.length.km, 1),
+                "altitude_min_m": round(min(altitudes)),
+                "altitude_max_m": round(max(altitudes)),
+                "points": len(points),
+                "end": {
+                    "timestamp": geojson.utc_iso(end.timestamp),
+                    "latitude": round(end.location.y, 4),
+                    "longitude": round(end.location.x, 4),
+                    "altitude_m": round(end.altitude_m),
+                },
+                "departments": departments,
+                "municipalities": municipalities,
+            }
+        )
+    return {
+        "boundaries_loaded": loaded,
+        "origin_municipality": division_payload(origin) if origin else None,
+        "trajectories": trajectories,
+        "departments": _merge([t["departments"] for t in trajectories]),
+        "municipalities": _merge([t["municipalities"] for t in trajectories]),
+    }
