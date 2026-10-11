@@ -1,0 +1,189 @@
+"""Configuración de Django para Air Tracker.
+
+Todo se lee de variables de entorno; los valores y su explicación están en
+.env.example en la raíz del repositorio.
+"""
+
+from datetime import timedelta
+from pathlib import Path
+
+from config.env import env_bool, env_float, env_int, env_list, env_str
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# --- Django ------------------------------------------------------------------
+
+SECRET_KEY = env_str("DJANGO_SECRET_KEY", "solo-para-desarrollo-local")
+DEBUG = env_bool("DJANGO_DEBUG", False)
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", ["localhost", "127.0.0.1"])
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", [])
+# Nginx termina HTTPS e informa el esquema original.
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+INSTALLED_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    "django.contrib.gis",
+    "django.contrib.postgres",
+    "rest_framework",
+    "apps.core",
+]
+
+MIDDLEWARE = [
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+
+DATABASES = {
+    "default": {
+        "ENGINE": "django.contrib.gis.db.backends.postgis",
+        "NAME": env_str("POSTGRES_DB", "air_tracker"),
+        "USER": env_str("POSTGRES_USER", "air_tracker"),
+        "PASSWORD": env_str("POSTGRES_PASSWORD"),
+        "HOST": env_str("POSTGRES_HOST", "localhost"),
+        "PORT": env_str("POSTGRES_PORT", "5432"),
+        "CONN_MAX_AGE": 60,
+    }
+}
+
+# En los contenedores GDAL y GEOS se encuentran automáticamente; fuera de
+# ellos (por ejemplo, en Windows) puede indicarse la ruta de las librerías.
+GDAL_LIBRARY_PATH = env_str("GDAL_LIBRARY_PATH") or None
+GEOS_LIBRARY_PATH = env_str("GEOS_LIBRARY_PATH") or None
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+LANGUAGE_CODE = "es"
+# Todo se almacena en UTC, igual que HYSPLIT y FIRMS.
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+STATIC_URL = "/django-static/"
+STATIC_ROOT = env_str("DJANGO_STATIC_ROOT", str(BASE_DIR / "staticfiles"))
+
+REDIS_URL = env_str("REDIS_URL", "redis://localhost:6379/0")
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.redis.RedisCache",
+        "LOCATION": REDIS_URL,
+        "KEY_PREFIX": "air-tracker",
+    }
+}
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "simple": {"format": "%(asctime)s %(levelname)s %(name)s: %(message)s"},
+    },
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "simple"},
+    },
+    "root": {"handlers": ["console"], "level": "INFO"},
+}
+
+# --- Django REST Framework -----------------------------------------------------
+
+REST_FRAMEWORK = {
+    # Acceso abierto mientras el IDEAM define la autenticación. El panel de
+    # administración sí exige usuario y contraseña.
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "PAGE_SIZE": 20,
+    "DEFAULT_THROTTLE_RATES": {
+        "runs_create": env_str("HYSPLIT_RUNS_THROTTLE_RATE", "30/hour"),
+    },
+    # Nginx es el único proxy: la IP real del cliente es la que él agrega.
+    "NUM_PROXIES": 1,
+}
+
+# --- Celery --------------------------------------------------------------------
+
+CELERY_BROKER_URL = env_str("CELERY_BROKER_URL", REDIS_URL)
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TIMEZONE = "UTC"
+CELERY_BEAT_SCHEDULE: dict[str, dict] = {}
+
+# --- HYSPLIT (READY Web API, NOAA) ---------------------------------------------
+
+HYSPLIT_MODE = env_str("HYSPLIT_MODE", "mock").lower()
+_hysplit_mock = HYSPLIT_MODE == "mock"
+
+HYSPLIT_API_BASE_URL = env_str("HYSPLIT_API_BASE_URL", "https://apps.arl.noaa.gov/ready2")
+HYSPLIT_API_KEY = env_str("HYSPLIT_API_KEY")
+HYSPLIT_API_TIMEOUT_SECONDS = env_int("HYSPLIT_API_TIMEOUT_SECONDS", 60)
+
+# Decimales de latitud y longitud en la llave de caché (2 ≈ 1,1 km). Ver
+# docs/decisiones-tecnicas.md: se redondea para aprovechar mejor la caché.
+HYSPLIT_COORD_DECIMALS = env_int("HYSPLIT_COORD_DECIMALS", 2)
+HYSPLIT_FORECAST_TTL_HOURS = env_int("HYSPLIT_FORECAST_TTL_HOURS", 6)
+
+HYSPLIT_DAILY_LIMIT = env_int("HYSPLIT_DAILY_LIMIT", 250)
+HYSPLIT_DAILY_RESERVE = env_int("HYSPLIT_DAILY_RESERVE", 30)
+
+# Seguimiento del estado con esperas crecientes: cada consulta consume cuota.
+HYSPLIT_POLL_INITIAL_SECONDS = env_int("HYSPLIT_POLL_INITIAL_SECONDS", 3 if _hysplit_mock else 30)
+HYSPLIT_POLL_MAX_SECONDS = env_int("HYSPLIT_POLL_MAX_SECONDS", 10 if _hysplit_mock else 300)
+HYSPLIT_POLL_MAX_ATTEMPTS = env_int("HYSPLIT_POLL_MAX_ATTEMPTS", 20)
+
+HYSPLIT_MOCK_QUEUED_SECONDS = env_int("HYSPLIT_MOCK_QUEUED_SECONDS", 4)
+HYSPLIT_MOCK_RUNNING_SECONDS = env_int("HYSPLIT_MOCK_RUNNING_SECONDS", 10)
+HYSPLIT_MOCK_FAILURE_RATE = env_float("HYSPLIT_MOCK_FAILURE_RATE", 0.0)
+
+# --- FIRMS (NASA) --------------------------------------------------------------
+
+FIRMS_MAP_KEY = env_str("FIRMS_MAP_KEY")
+FIRMS_BASE_URL = env_str("FIRMS_BASE_URL", "https://firms.modaps.eosdis.nasa.gov")
+FIRMS_DEFAULT_SOURCES = env_list(
+    "FIRMS_DEFAULT_SOURCES", ["VIIRS_SNPP_NRT", "VIIRS_NOAA20_NRT", "MODIS_NRT"]
+)
+FIRMS_MAX_DAYS = env_int("FIRMS_MAX_DAYS", 31)
+FIRMS_MAX_AREA_DEG2 = env_float("FIRMS_MAX_AREA_DEG2", 900.0)
+FIRMS_MAX_FEATURES = env_int("FIRMS_MAX_FEATURES", 20000)
+FIRMS_RECENT_CACHE_SECONDS = env_int("FIRMS_RECENT_CACHE_SECONDS", 900)
+FIRMS_PAST_CACHE_SECONDS = env_int("FIRMS_PAST_CACHE_SECONDS", 86400)
+FIRMS_TIMEOUT_SECONDS = env_int("FIRMS_TIMEOUT_SECONDS", 60)
+
+# --- SISAIRE (IDEAM) -----------------------------------------------------------
+
+SISAIRE_MODE = env_str("SISAIRE_MODE", "fixture").lower()
+SISAIRE_SYNC_INTERVAL = timedelta(hours=env_int("SISAIRE_SYNC_INTERVAL_HOURS", 24))

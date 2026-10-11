@@ -1,0 +1,10 @@
+# Dependencias de producción del backend (versiones fijadas).
+Django==5.2.18
+djangorestframework==3.18.3
+psycopg[binary]==3.3.6
+gunicorn==26.2.0
+celery[redis]==5.6.3
+requests==2.34.2
+# Base de datos de zonas horarias para zoneinfo (la cuota de NOAA se cuenta
+# en hora del Este de EE. UU.); necesaria en sistemas sin tzdata como Windows.
+tzdata==2026.5
