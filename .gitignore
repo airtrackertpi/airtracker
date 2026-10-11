@@ -21,6 +21,7 @@ celerybeat-schedule*
 # Archivos generados
 backend/media/
 backend/staticfiles/
+backend/exports/
 
 # Sistema operativo y herramientas locales
 .DS_Store

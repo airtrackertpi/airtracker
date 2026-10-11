@@ -4,7 +4,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    DJANGO_STATIC_ROOT=/var/www/static
+    DJANGO_STATIC_ROOT=/var/www/static \
+    EXPORTS_ROOT=/var/www/exports
 
 # Librerías geoespaciales que requiere GeoDjango (GDAL, GEOS y PROJ).
 RUN apt-get update \
@@ -26,8 +27,8 @@ RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
 COPY . .
 
 RUN useradd --create-home --uid 1000 app \
-    && mkdir -p /var/www/static \
-    && chown -R app:app /app /var/www/static
+    && mkdir -p /var/www/static /var/www/exports \
+    && chown -R app:app /app /var/www/static /var/www/exports
 USER app
 
 EXPOSE 8000

@@ -205,6 +205,11 @@ CELERY_BEAT_SCHEDULE["sisaire-sync-stations"] = {
     "schedule": SISAIRE_SYNC_INTERVAL,
 }
 
+# --- Exportaciones --------------------------------------------------------------
+
+# Carpeta donde se guardan los archivos generados (volumen "exports" en Docker).
+EXPORTS_ROOT = env_str("EXPORTS_ROOT", str(BASE_DIR / "exports"))
+
 # --- Límites administrativos (DANE) --------------------------------------------
 
 # Carpeta con las capas del MGN montada en el contenedor (ver data/README.md).

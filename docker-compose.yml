@@ -11,6 +11,7 @@ x-backend-base: &backend-base
   volumes:
     - ./backend:/app
     - static:/var/www/static
+    - exports:/var/www/exports
     # Datos geográficos de gran tamaño (límites DANE); ver data/README.md.
     - ./data:/data:ro
   restart: unless-stopped
@@ -104,3 +105,4 @@ services:
 volumes:
   pgdata:
   static:
+  exports:

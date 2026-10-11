@@ -3,6 +3,7 @@ import { errorMessage, isAbortError } from './api/client'
 import { api } from './api/endpoints'
 import type { AppConfig, Run, RunOutcome, RunRequestResponse } from './api/types'
 import { AttributePanel } from './components/AttributePanel'
+import { ExportLinks } from './components/ExportLinks'
 import { InfoTip } from './components/InfoTip'
 import { HELP } from './help'
 import { Disclaimer, Header } from './components/Header'
@@ -247,6 +248,11 @@ function App() {
             trajectories={tracking.trajectories}
             open={attributesOpen}
             onToggle={() => setAttributesToggle({ runId: loadedRunId, open: !attributesOpen })}
+            actions={
+              currentRun?.status === 'completed' && (
+                <ExportLinks runId={currentRun.id} simulated={currentRun.simulated} />
+              )
+            }
           />
         </main>
       </div>
