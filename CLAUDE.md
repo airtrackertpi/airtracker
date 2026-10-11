@@ -108,7 +108,9 @@ Se está armando la base del proyecto sin HYSPLIT ni scraper. Meta de esta etapa
 - Frontend con el mapa (Leaflet), captura de ubicación (clic en el mapa y coordenadas manuales), control de capas, capa de focos de calor y capa de estaciones.
 - Cliente y flujo de corridas de HYSPLIT con el mock, incluyendo caché y estados de la solicitud (en cola, calculando, completada, error), para que el cambio a la API real sea solo configuración.
 
-Quedan para después: credenciales y cliente real de HYSPLIT, integración del scraper de SISAIRE, cruce con límites DANE, exportaciones (.shp, .kmz, .tif).
+Segunda iteración (hecha): tema oscuro; origen por clic, municipio (DANE) o coordenadas; límites del MGN 2021 cargados en PostGIS (comando `load_dane_boundaries`, datos en `data/`, fuera de git); panel inferior de atributos con divisiones atravesadas; íconos de ayuda "?"; exportación a Shapefile, KMZ y GeoJSON.
+
+Quedan para después: credenciales y cliente real de HYSPLIT, integración del scraper de SISAIRE, exportación .tif (requiere corridas de dispersión).
 
 ## Pendientes con el IDEAM
 

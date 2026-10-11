@@ -95,5 +95,45 @@ La base de datos tiene una restricción única parcial: solo puede existir una c
 
 - El plan inicial incluía `djangorestframework-gis`. No se agregó: el GeoJSON se arma con una utilidad de unas 50 líneas (`apps/core/geojson.py`), y así hay una dependencia menos.
 - `tzdata` se incluye porque `zoneinfo` la necesita en sistemas sin base de zonas horarias (como Windows) para contar la cuota en hora del Este.
-- GeoPandas y Rasterio se agregarán con las exportaciones (.shp, .kmz y .tif).
+- Para .shp, .kmz y .geojson no hicieron falta GeoPandas ni Rasterio. Rasterio se evaluará cuando se implemente el .tif (corridas de dispersión).
 - En el frontend se usa `oxlint`, el linter que trae la plantilla oficial actual de Vite, en lugar de ESLint.
+- La carga de límites del DANE usa la API de GDAL que trae GeoDjango, y la exportación a Shapefile usa `ogr2ogr`, ya instalado con GDAL en la imagen del backend. No se agregaron dependencias.
+
+## 12. Límites administrativos del DANE
+
+- **Fuente:** Marco Geoestadístico Nacional 2021 (MGN2021), capas `MGN_DPTO_POLITICO` y `MGN_MPIO_POLITICO` de la carpeta `ADMINISTRATIVO`. Pesan unos 110 MB y no se versionan: el procedimiento está en `data/README.md`.
+- **Sistema de referencia:** el MGN viene en MAGNA-SIRGAS (EPSG:4686) y se transforma a WGS 84 (EPSG:4326) al cargar. La diferencia entre ambos es menor a un metro.
+- **Divisiones cargadas:** las 33 divisiones departamentales y las 1.121 municipales, que incluyen 18 áreas no municipalizadas y la isla de San Andrés. El tipo se guarda en `division_type`. Los nombres son los oficiales, en mayúsculas.
+- **Geometrías:** se cargan a resolución completa (5,8 millones de vértices) para que el cruce con las trayectorias sea preciso. Los polígonos inválidos se corrigen con `ST_MakeValid`; en el MGN2021 no hubo ninguno.
+- **Punto de cada municipio:** es el centroide geométrico. Si cae fuera del polígono, se usa un punto garantizado dentro (`ST_PointOnSurface`).
+  - **Limitación:** en municipios extensos, el centroide puede quedar lejos del casco urbano. En Bogotá cae a unos 35 km, en Sumapaz; en San José del Guaviare y en Leticia, a unos 75–80 km.
+  - Si se prefiere el casco urbano, el MGN incluye la capa de áreas urbanas (`MGN_URB_AREA_CENSAL`) y el cambio solo afecta al backend.
+- **Búsqueda:** compara un nombre normalizado (sin tildes, signos ni mayúsculas) que incluye el departamento. Así, "rionegro antioquia" distingue los dos Rionegro.
+
+## 13. Atributos de salida de una trayectoria
+
+- **Distancia:** longitud de la línea medida sobre el elipsoide (no en grados).
+- **Altitud mínima y máxima:** sobre los nodos, en metros sobre el terreno.
+- **Departamentos y municipios atravesados:**
+  - Son las divisiones que intersecan la línea, solo de Colombia.
+  - Se ordenan por la posición a lo largo de la trayectoria del cruce más cercano al origen: es el orden aproximado de paso.
+- Se calculan en PostGIS cada vez que se consultan las trayectorias. Con el MGN completo la respuesta tarda menos de 0,5 s.
+- Son atributos descriptivos del recorrido. No implican relación causal entre capas.
+
+## 14. Exportación
+
+- **Formatos:** Shapefile (zip con capas `trayectorias` y `puntos`), KMZ y GeoJSON. Se generan en el backend a partir de los mismos atributos. El formato .tif queda pendiente porque requiere corridas de dispersión.
+- **Nombres de campo:** tienen como máximo 10 caracteres (límite de dBASE) y son los mismos en todos los formatos. El diccionario de campos va en `LEAME.txt`.
+- **Fechas y horas:** se guardan como texto ISO 8601 (`2026-10-04T11:00:00Z`).
+  - dBASE no tiene un tipo fecha y hora: si GDAL interpreta las fechas, guarda solo el día y se pierde la hora de cada nodo.
+  - Por eso se usa la opción `DATE_AS_STRING=YES` al leer el GeoJSON intermedio.
+- **Textos largos:** en el Shapefile se recortan a 254 caracteres y terminan en "...". KMZ y GeoJSON conservan el texto completo.
+- **Corridas simuladas:** quedan marcadas en el nombre del archivo (`_SIMULADA`), en el campo `simulada` y en una advertencia (`LEAME.txt`, descripción del KMZ y metadatos del GeoJSON).
+- **Colores en el KMZ:** son los mismos por altura que en el mapa (rojo, azul y verde, como en los gráficos de HYSPLIT).
+- **Almacenamiento:** cada archivo se registra en `Export` y se reutiliza si se vuelve a pedir. Los archivos se guardan en el volumen `exports` (disco local), mientras el IDEAM define si se usará MinIO.
+
+## 15. Interfaz
+
+- **Tema oscuro:** la interfaz usa la paleta oscura del diseño de referencia. El mapa base sigue siendo el de OpenStreetMap, porque sus ríos, nombres y límites se leen mejor y no se agrega otro proveedor.
+- **Panel de atributos:** el panel inferior muestra los atributos de entrada y de salida de la corrida. El panel lateral queda solo con el estado y las acciones, para no repetir información.
+- **Íconos "?":** sus textos están reunidos en `frontend/src/help.ts` para revisarlos y corregirlos en un solo lugar.

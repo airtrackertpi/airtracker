@@ -8,11 +8,14 @@ Geovisor que reúne en un mismo mapa las trayectorias y retrotrayectorias del mo
 
 | Componente | Estado |
 | --- | --- |
-| Mapa, captura de origen (clic o coordenadas) y control de capas | Implementado |
+| Mapa (tema oscuro), control de capas y origen por clic, municipio o coordenadas | Implementado |
 | Focos de calor FIRMS | Cliente real (requiere `FIRMS_MAP_KEY`) |
 | Estaciones SISAIRE | Datos de ejemplo (`SISAIRE_MODE=fixture`); el scraper está pendiente |
 | Corridas HYSPLIT, caché y control de cuota | Implementado con cliente simulado (`HYSPLIT_MODE=mock`); faltan las credenciales de NOAA |
-| Cruce con límites DANE y exportaciones (.shp, .kmz, .tif) | Pendiente (solo los modelos de datos) |
+| Límites DANE (MGN 2021): búsqueda de municipios y divisiones atravesadas | Implementado (requiere cargar el shapefile, ver abajo) |
+| Panel de atributos de entrada y salida de cada corrida | Implementado |
+| Exportación a Shapefile, KMZ y GeoJSON | Implementado |
+| Exportación a .tif | Pendiente (requiere corridas de dispersión) |
 
 ## Arranque rápido
 
@@ -22,6 +25,12 @@ Requisitos: Docker Desktop (Windows o macOS) o Docker Engine (Linux). Si nunca h
 Copy-Item .env.example .env      # en Linux o macOS: cp .env.example .env
 # Edite .env y escriba su clave de FIRMS en FIRMS_MAP_KEY
 docker compose up --build
+```
+
+Para buscar municipios y listar las divisiones que atraviesa cada trayectoria, cargue una vez los límites del DANE siguiendo [data/README.md](data/README.md):
+
+```powershell
+docker compose exec backend python manage.py load_dane_boundaries
 ```
 
 Luego abra:
@@ -49,6 +58,7 @@ air-tracker/
 ├── docker-compose.yml       Servicios de desarrollo
 ├── .env.example             Todas las variables de configuración, comentadas
 ├── docs/                    Especificaciones, decisiones técnicas, guías
+├── data/                    Datos grandes fuera de git (límites DANE); ver data/README.md
 ├── nginx/                   default.conf (desarrollo) y production.conf (HTTPS)
 ├── backend/
 │   ├── config/              Settings (variables de entorno), URLs, Celery
@@ -58,8 +68,8 @@ air-tracker/
 │       │                    cuota, tareas de Celery y endpoints
 │       ├── firms/           Cliente FIRMS, almacenamiento y endpoint de focos de calor
 │       ├── sisaire/         Proveedores de estaciones, sincronización y endpoint
-│       ├── boundaries/      Límites administrativos DANE (modelo)
-│       └── exports/         Exportaciones (modelo)
+│       ├── boundaries/      Límites DANE: carga del MGN, búsqueda de municipios
+│       └── exports/         Exportación a Shapefile, KMZ y GeoJSON
 └── frontend/src/
     ├── api/                 Cliente HTTP y tipos de la API
     ├── components/          Paneles, formulario, mapa
@@ -78,7 +88,10 @@ air-tracker/
 | `POST /api/runs/` | Solicita una corrida. Responde 200 si viene de la caché y 202 si queda en cola o en curso. |
 | `GET /api/runs/` | Histórico de corridas (paginado). |
 | `GET /api/runs/{id}/` | Estado y parámetros de una corrida. |
-| `GET /api/runs/{id}/trajectories/` | Trayectorias (líneas) y nodos en GeoJSON. Responde 409 si la corrida no ha terminado. |
+| `GET /api/runs/{id}/trajectories/` | Trayectorias (líneas) y nodos en GeoJSON, con el resumen de salida en `metadata.summary` (distancia, altitudes, punto final, divisiones atravesadas). Responde 409 si la corrida no ha terminado. |
+| `GET /api/runs/{id}/export/{shp\|kmz\|geojson}/` | Descarga de una corrida completada. |
+| `GET /api/municipalities/?q=...` | Búsqueda de municipios del DANE sin distinguir tildes; devuelve su centroide. |
+| `GET /api/municipalities/at/?lat=...&lon=...` | Municipio que contiene un punto. |
 | `GET /api/hysplit/quota/` | Consumo del día de la cuota de NOAA. |
 
 Ejemplo de solicitud de corrida (fecha y hora en UTC):
