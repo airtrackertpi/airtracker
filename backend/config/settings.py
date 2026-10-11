@@ -192,3 +192,8 @@ FIRMS_TIMEOUT_SECONDS = env_int("FIRMS_TIMEOUT_SECONDS", 60)
 
 SISAIRE_MODE = env_str("SISAIRE_MODE", "fixture").lower()
 SISAIRE_SYNC_INTERVAL = timedelta(hours=env_int("SISAIRE_SYNC_INTERVAL_HOURS", 24))
+
+CELERY_BEAT_SCHEDULE["sisaire-sync-stations"] = {
+    "task": "apps.sisaire.tasks.sync_stations_task",
+    "schedule": SISAIRE_SYNC_INTERVAL,
+}

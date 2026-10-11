@@ -7,6 +7,9 @@ case "$1" in
   web)
     python manage.py migrate --noinput
     python manage.py collectstatic --noinput --verbosity 0
+    # Carga inicial de estaciones; luego Celery Beat las actualiza periódicamente.
+    python manage.py sync_stations --if-empty \
+      || echo "Aviso: no se pudieron cargar las estaciones SISAIRE."
     RELOAD=""
     if [ "${GUNICORN_RELOAD:-false}" = "true" ]; then
       RELOAD="--reload"
