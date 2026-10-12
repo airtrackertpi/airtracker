@@ -99,18 +99,26 @@ La lógica de negocio solo conoce las interfaces. Cambiar de mock a real no debe
 - Variables de entorno para toda configuración y secreto (`.env` fuera del repositorio; mantener `.env.example`). Nunca subir claves (HYSPLIT, FIRMS) al repositorio.
 - Cambios pequeños y commits frecuentes; no agregar dependencias sin justificarlas.
 
-## Estado actual y alcance de la etapa en curso
+## Estado actual
 
-Se está armando la base del proyecto sin HYSPLIT ni scraper. Meta de esta etapa:
-- Estructura del repositorio y docker-compose funcionando (PostGIS, Redis, backend, worker, beat, frontend, Nginx).
-- Backend Django con las apps y modelos base, endpoint de salud, y endpoint de focos de calor FIRMS con filtros por área y fechas.
-- Endpoint de estaciones alimentado por fixtures.
-- Frontend con el mapa (Leaflet), captura de ubicación (clic en el mapa y coordenadas manuales), control de capas, capa de focos de calor y capa de estaciones.
-- Cliente y flujo de corridas de HYSPLIT con el mock, incluyendo caché y estados de la solicitud (en cola, calculando, completada, error), para que el cambio a la API real sea solo configuración.
+Repositorio: https://github.com/airtrackertpi/airtracker
 
-Segunda iteración (hecha): tema oscuro; origen por clic, municipio (DANE) o coordenadas; límites del MGN 2021 cargados en PostGIS (comando `load_dane_boundaries`, datos en `data/`, fuera de git); panel inferior de atributos con divisiones atravesadas; íconos de ayuda "?"; exportación a Shapefile, KMZ y GeoJSON.
+Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, frontend, Nginx):
+- Mapa con tema oscuro, control de capas y origen por clic, búsqueda de municipio (DANE) o coordenadas.
+- Corridas HYSPLIT con el cliente simulado (`HYSPLIT_MODE=mock`): caché, deduplicación, estados (en cola, calculando, completada, error), seguimiento con esperas crecientes y control de cuota. Cambiar a la API real es configuración más completar la autenticación en `RealHysplitClient`.
+- Focos de calor FIRMS reales (requiere `FIRMS_MAP_KEY`) y estaciones SISAIRE de ejemplo (`SISAIRE_MODE=fixture`).
+- Límites del MGN 2021 del DANE en PostGIS (comando `load_dane_boundaries`; los shapefiles van en `data/`, fuera de git).
+- Panel inferior de atributos (entrada, salida por altura con divisiones atravesadas, nodos), íconos de ayuda "?" (`frontend/src/help.ts`).
+- Exportación a Shapefile, KMZ y GeoJSON (`/api/runs/{id}/export/...`).
 
-Quedan para después: credenciales y cliente real de HYSPLIT, integración del scraper de SISAIRE, exportación .tif (requiere corridas de dispersión).
+Quedan para después: credenciales y cliente real de HYSPLIT, integración del scraper de SISAIRE, exportación .tif (requiere corridas de dispersión), autenticación y despliegue en el servidor del IDEAM (plantilla HTTPS en `nginx/production.conf`).
+
+## Cómo trabajar en el repositorio
+
+- Todo corre con `docker compose`; instalación completa en README.md y docs/guia-docker.md.
+- Pruebas y calidad: `docker compose exec backend pytest`, `docker compose exec backend ruff check .`, `docker compose exec frontend npm run typecheck` y `npm run lint`.
+- Migraciones: `docker compose exec backend python manage.py makemigrations` (usar `--noinput` en scripts) y `migrate`.
+- Cada decisión de implementación no evidente se registra en docs/decisiones-tecnicas.md.
 
 ## Pendientes con el IDEAM
 
@@ -119,10 +127,12 @@ Quedan para después: credenciales y cliente real de HYSPLIT, integración del s
 - Mecanismo de autenticación (si lo habrá) y política de acceso (intranet o público).
 - Almacenamiento de archivos (disco local o MinIO) y requisitos del servidor (Docker, dominio, SSL, salida a internet hacia NOAA, NASA y el portal SISAIRE).
 - Si la dispersión (necesaria para el .tif) entra en la primera fase.
+- Si al elegir un municipio el origen debe ser el centroide (actual) o el casco urbano (capa `MGN_URB_AREA_CENSAL`); ver docs/decisiones-tecnicas.md, sección 12.
 
 ## Documentación de referencia
 
 - Diseño completo (requisitos, riesgos, criterios de validación): @docs/especificaciones-de-diseno.md
 - Guía oficial de la API de HYSPLIT: docs/READY_Web_API_User_Guide_v0.7.0.pdf
-- Decisiones de implementación (caché, cuota, FIRMS, SISAIRE): docs/decisiones-tecnicas.md
+- Decisiones de implementación (caché, cuota, FIRMS, SISAIRE, DANE, exportación): docs/decisiones-tecnicas.md
+- Instalación local y uso: README.md
 - Instalación y uso de Docker: docs/guia-docker.md

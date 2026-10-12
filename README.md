@@ -1,97 +1,250 @@
 # Air Tracker
 
-Geovisor que reúne en un mismo mapa las trayectorias y retrotrayectorias del modelo HYSPLIT (NOAA), los focos de calor de FIRMS (NASA) y las estaciones de calidad del aire de SISAIRE (IDEAM). Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Taller de Proyectos Interdisciplinarios de la Universidad Nacional de Colombia (equipo 77).
+Geovisor web que reúne en un mismo mapa las **trayectorias y retrotrayectorias del modelo HYSPLIT** (NOAA), los **focos de calor de FIRMS** (NASA) y las **estaciones de calidad del aire de SISAIRE** (IDEAM). También identifica los departamentos y municipios del DANE que atraviesa cada trayectoria y exporta los resultados a formatos SIG.
 
-> **Herramienta informativa.** Air Tracker superpone y presenta información de distintas fuentes. No constituye un pronunciamiento oficial del IDEAM ni hace análisis estadístico, correlación o atribución causal; la interpretación corresponde al usuario experto.
+Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Taller de Proyectos Interdisciplinarios (TPI) de la Universidad Nacional de Colombia, equipo 77. Está dirigido a personal técnico con conocimiento en calidad del aire.
+
+> **Herramienta informativa.** Air Tracker superpone y presenta información de distintas fuentes. No constituye un pronunciamiento oficial del IDEAM ni hace análisis estadístico, correlación, puntuaciones ni atribución causal; la interpretación corresponde al usuario experto.
+
+## Contenido
+
+1. [Qué hace](#qué-hace)
+2. [Estado actual](#estado-actual)
+3. [Instalación local paso a paso](#instalación-local-paso-a-paso)
+4. [Uso de la aplicación](#uso-de-la-aplicación)
+5. [Arquitectura](#arquitectura)
+6. [Estructura del repositorio](#estructura-del-repositorio)
+7. [API REST](#api-rest)
+8. [Configuración](#configuración)
+9. [Desarrollo](#desarrollo)
+10. [Pasar de datos simulados a reales](#pasar-de-datos-simulados-a-reales)
+11. [Solución de problemas](#solución-de-problemas)
+12. [Documentación](#documentación)
+
+## Qué hace
+
+- **Origen de la trayectoria de tres formas:** clic en el mapa, búsqueda de un municipio del DANE o coordenadas escritas.
+- **Corridas HYSPLIT** hacia adelante (forward) o hacia atrás (retrotrayectoria, backward):
+  - hasta 3 alturas iniciales, entre 1 y 120 horas;
+  - datasets GDAS1 (archivo histórico), GFS y GFS 0,25° (pronóstico).
+- **Estado de cada solicitud** en tiempo real: en cola, calculando, completada o error.
+- **Caché de corridas:**
+  - una consulta repetida se responde desde la base de datos sin gastar la cuota diaria de NOAA (250 llamadas);
+  - dos solicitudes idénticas simultáneas comparten la misma corrida.
+- **Tabla de atributos** de cada corrida:
+  - parámetros de entrada;
+  - por altura: distancia recorrida, altitudes, punto final, y departamentos y municipios atravesados;
+  - todos los nodos de la trayectoria.
+- **Capas independientes:** focos de calor FIRMS del área visible y del rango de fechas elegido, y estaciones SISAIRE.
+- **Exportación** a Shapefile, KMZ (Google Earth) y GeoJSON, en WGS 84 y con diccionario de campos.
+- **Histórico** para reabrir corridas anteriores, e **indicador de la cuota** diaria de NOAA.
+- **Auditoría** de cada llamada a servicios externos.
 
 ## Estado actual
 
 | Componente | Estado |
 | --- | --- |
-| Mapa (tema oscuro), control de capas y origen por clic, municipio o coordenadas | Implementado |
-| Focos de calor FIRMS | Cliente real (requiere `FIRMS_MAP_KEY`) |
-| Estaciones SISAIRE | Datos de ejemplo (`SISAIRE_MODE=fixture`); el scraper está pendiente |
-| Corridas HYSPLIT, caché y control de cuota | Implementado con cliente simulado (`HYSPLIT_MODE=mock`); faltan las credenciales de NOAA |
-| Límites DANE (MGN 2021): búsqueda de municipios y divisiones atravesadas | Implementado (requiere cargar el shapefile, ver abajo) |
-| Panel de atributos de entrada y salida de cada corrida | Implementado |
-| Exportación a Shapefile, KMZ y GeoJSON | Implementado |
-| Exportación a .tif | Pendiente (requiere corridas de dispersión) |
+| Mapa, capas, origen por clic, municipio o coordenadas, tabla de atributos | Funcional |
+| Focos de calor FIRMS | **Datos reales** (requiere una clave gratuita, `FIRMS_MAP_KEY`) |
+| Límites DANE (MGN 2021): búsqueda de municipios y divisiones atravesadas | Funcional (requiere descargar y cargar el shapefile; paso 3 de la instalación) |
+| Corridas HYSPLIT, caché, estados y cuota | Funcional con un **cliente simulado** (`HYSPLIT_MODE=mock`). Faltan las credenciales de la READY Web API de NOAA, que gestiona el IDEAM. |
+| Estaciones SISAIRE | **Datos de ejemplo** (`SISAIRE_MODE=fixture`). La herramienta de scraping está por integrar. |
+| Exportación a Shapefile, KMZ y GeoJSON | Funcional |
+| Exportación a .tif | Pendiente: requiere corridas de dispersión |
 
-## Arranque rápido
+**Mientras HYSPLIT esté en modo simulado, las trayectorias no tienen valor meteorológico.** Las genera Air Tracker para probar el sistema de punta a punta. La interfaz, la base de datos y los archivos exportados las marcan siempre como *simuladas*.
 
-Requisitos: Docker Desktop (Windows o macOS) o Docker Engine (Linux). Si nunca ha usado Docker, siga primero la [guía de instalación y uso](docs/guia-docker.md).
+## Instalación local paso a paso
+
+Todo el sistema corre en contenedores Docker: no hace falta instalar Python, Node, PostgreSQL ni GDAL en el equipo.
+
+### Requisitos
+
+| Requisito | Detalle |
+| --- | --- |
+| Docker | Docker Desktop (Windows o macOS) o Docker Engine con el plugin Compose (Linux). **Si nunca lo ha instalado, siga la [guía de Docker](docs/guia-docker.md).** |
+| Git | Para clonar el repositorio. |
+| Equipo | 8 GB de RAM como mínimo (16 GB recomendados) y unos 10 GB libres en disco. |
+| Red | Internet para descargar las imágenes la primera vez y consultar FIRMS y los mapas base. |
+| Puerto | El 8080 libre (se puede cambiar con `HTTP_PORT` en `.env`). |
+
+### 1. Clonar el repositorio
+
+```powershell
+git clone https://github.com/airtrackertpi/airtracker.git
+cd airtracker
+```
+
+### 2. Crear el archivo de configuración `.env`
 
 ```powershell
 Copy-Item .env.example .env      # en Linux o macOS: cp .env.example .env
-# Edite .env y escriba su clave de FIRMS en FIRMS_MAP_KEY
-docker compose up --build
 ```
 
-Para buscar municipios y listar las divisiones que atraviesa cada trayectoria, cargue una vez los límites del DANE siguiendo [data/README.md](data/README.md):
+Abra `.env` con un editor y ajuste:
+
+1. **`FIRMS_MAP_KEY`:** su clave gratuita de FIRMS. Se solicita en <https://firms.modaps.eosdis.nasa.gov/api/map_key/> con un correo electrónico y llega en minutos. Sin ella, la capa de focos de calor muestra un aviso y el resto funciona.
+2. **`POSTGRES_PASSWORD`** y **`DJANGO_SECRET_KEY`:** cámbielas por valores propios. En un equipo de desarrollo los de ejemplo sirven, pero nunca en un servidor.
+
+Las demás variables tienen valores por defecto adecuados para desarrollo y están explicadas en el mismo archivo. **`.env` contiene claves: no lo suba al repositorio** (ya está excluido en `.gitignore`).
+
+### 3. Descargar los límites del DANE (recomendado)
+
+Los límites de departamentos y municipios se usan para buscar municipios y para listar las divisiones que atraviesa cada trayectoria. Pesan demasiado para el repositorio, así que se descargan aparte:
+
+1. En <https://www.dane.gov.co/files/geoportal-provisional/>, descargue **"Marco geoestadístico nacional MGN2021"** (ShapeFile, unos 2,9 GB) y descomprímalo.
+2. Cree la carpeta `data/dane/MGN2021/` dentro del proyecto.
+3. De la carpeta `ADMINISTRATIVO/` de la descarga, copie a `data/dane/MGN2021/` los archivos `.shp`, `.shx`, `.dbf`, `.prj` y `.cpg` de **`MGN_DPTO_POLITICO`** y **`MGN_MPIO_POLITICO`** (10 archivos, unos 110 MB). El resto de la descarga no se usa.
+
+Puede omitir este paso. En ese caso, la búsqueda por municipio queda deshabilitada y no se listan las divisiones atravesadas. Detalles en [data/README.md](data/README.md).
+
+### 4. Construir y arrancar
+
+```powershell
+docker compose up --build -d
+```
+
+La primera vez tarda varios minutos: descarga las imágenes base e instala las dependencias. Al arrancar, el backend aplica las migraciones de la base de datos y carga las estaciones de ejemplo.
+
+Compruebe que los siete servicios estén arriba (`backend`, `db` y `redis` deben decir *healthy*):
+
+```powershell
+docker compose ps
+```
+
+### 5. Cargar los límites del DANE en la base de datos
+
+Si hizo el paso 3, ejecute esto una sola vez (tarda unos segundos):
 
 ```powershell
 docker compose exec backend python manage.py load_dane_boundaries
 ```
 
-Luego abra:
+Debe responder: `33 departamentos y 1121 municipios cargados`.
 
-- Aplicación: <http://localhost:8080>
-- Estado del sistema: <http://localhost:8080/api/health/>
-- Administración: <http://localhost:8080/admin/>. Antes, cree un usuario con `docker compose exec backend python manage.py createsuperuser`.
+### 6. Crear un usuario administrador
+
+Este usuario sirve para el panel de administración (auditoría de llamadas, corridas, estaciones):
+
+```powershell
+docker compose exec backend python manage.py createsuperuser
+```
+
+### 7. Abrir la aplicación
+
+| Dirección | Qué es |
+| --- | --- |
+| <http://localhost:8080> | La aplicación |
+| <http://localhost:8080/api/health/> | Estado del sistema. Debe responder `"status": "ok"`. |
+| <http://localhost:8080/admin/> | Panel de administración |
+
+### Comandos del día a día
+
+| Tarea | Comando |
+| --- | --- |
+| Arrancar | `docker compose up -d` |
+| Detener (sin borrar datos) | `docker compose stop` |
+| Ver registros | `docker compose logs -f backend worker` |
+| Actualizar tras un `git pull` | `docker compose up -d --build` |
+| Borrar todo, **incluida la base de datos** | `docker compose down -v` |
+
+La [guía de Docker](docs/guia-docker.md) explica estos y otros comandos, y cuándo reiniciar o reconstruir cada servicio.
+
+## Uso de la aplicación
+
+1. **Origen.** En el panel izquierdo, elija una pestaña:
+   - **Clic en mapa:** haga clic en el punto deseado.
+   - **Municipio:** escriba el nombre. No importan las tildes, y puede agregar el departamento para distinguir homónimos, por ejemplo "rionegro antioquia". El origen queda en el centroide del municipio.
+   - **Lat / Lon:** escriba las coordenadas en grados decimales. Acepta coma o punto.
+
+   El mapa se centra en el origen y se muestra a qué municipio pertenece.
+2. **Parámetros de la corrida:**
+   - fecha y hora de inicio en **UTC**; se muestra su equivalente en hora de Colombia;
+   - dirección, duración, hasta 3 alturas y dataset.
+
+   Cada opción tiene un ícono **?** con su explicación.
+3. **Calcular trayectoria.** El panel de estado muestra *en cola → calculando → completada*. Si la consulta ya se había resuelto, se responde al instante desde la caché.
+4. **Resultados:**
+   - En el mapa, una línea por altura: roja, azul y verde, como en los gráficos de HYSPLIT.
+   - Al hacer clic en un nodo, se ven su fecha, hora, altitud y presión.
+   - Abajo se abre la **tabla de atributos**, con la entrada, la salida por altura y todos los puntos.
+5. **Focos de calor.** Se consultan para el área visible y el rango de fechas del panel *Focos de calor*. **Ver focos del periodo** ajusta las fechas al periodo simulado de la corrida.
+6. **Exportar.** Use los botones **Shapefile, KMZ y GeoJSON** en la barra de la tabla de atributos.
+7. **Histórico.** Las corridas guardadas se reabren con **Abrir**. El indicador de cuota muestra las llamadas a NOAA del día.
+
+El control de capas (esquina superior derecha del mapa) activa o desactiva focos, estaciones y trayectorias.
 
 ## Arquitectura
 
 ```text
-Navegador ──► Nginx ──┬──► frontend (React + Leaflet, Vite)
-                      └──► backend (Django + DRF + GeoDjango, Gunicorn) ──► PostgreSQL + PostGIS
-                                     │                                  └─► Redis (caché)
-                                     └─► Celery worker / beat (Redis) ──► NOAA (READY API)
-                                                                       └─► SISAIRE (scraper)
+Navegador ──► Nginx ──┬──► frontend (React + Leaflet, TypeScript, Vite)
+                      └──► backend (Django + DRF + GeoDjango, Gunicorn)
+                                │       ├──► PostgreSQL + PostGIS (corridas, focos, estaciones, límites DANE)
+                                │       ├──► Redis (caché)
+                                │       └──► FIRMS (NASA)
+                                └──► Celery worker y beat (cola en Redis)
+                                        ├──► READY Web API de NOAA (HYSPLIT)
+                                        └──► SISAIRE (herramienta de scraping)
 ```
 
-Cada fuente externa se usa a través de una interfaz con implementación real y simulada, elegida por variable de entorno (`HYSPLIT_MODE`, `SISAIRE_MODE`). La lógica de negocio solo conoce las interfaces.
+| Servicio | Función |
+| --- | --- |
+| `nginx` | Punto de entrada (puerto 8080). Sirve el frontend y envía `/api` y `/admin` al backend. |
+| `frontend` | Interfaz React con Leaflet (servidor de desarrollo de Vite). |
+| `backend` | API REST, lógica de negocio, caché y exportaciones. |
+| `worker` | Tareas asíncronas: envío y seguimiento de corridas HYSPLIT. |
+| `beat` | Tareas programadas: sincronización de estaciones y reanudación de corridas detenidas. |
+| `db` | PostgreSQL con PostGIS. |
+| `redis` | Caché y cola de tareas. |
+
+**Adaptadores.** Cada fuente externa se usa a través de una interfaz con una implementación real y otra simulada, elegida con variables de entorno (`HYSPLIT_MODE=mock|live`, `SISAIRE_MODE=fixture|scraper`). La lógica de negocio solo conoce las interfaces, así que pasar a los servicios reales es cuestión de configuración.
+
+**Caché de corridas.** Cada corrida se identifica con una llave calculada a partir de sus parámetros normalizados. Las coordenadas se redondean a 2 decimales (≈ 1,1 km) para aprovechar mejor la caché; se configura con `HYSPLIT_COORD_DECIMALS`. Las corridas con datos de archivo (GDAS1) sobre fechas pasadas no vencen; las de pronóstico (GFS) vencen según `HYSPLIT_FORECAST_TTL_HOURS`. La justificación de estas y otras decisiones está en [docs/decisiones-tecnicas.md](docs/decisiones-tecnicas.md).
 
 ## Estructura del repositorio
 
 ```text
-air-tracker/
+airtracker/
+├── README.md                Este archivo
+├── CLAUDE.md                Contexto del proyecto para asistentes de código
 ├── docker-compose.yml       Servicios de desarrollo
-├── .env.example             Todas las variables de configuración, comentadas
-├── docs/                    Especificaciones, decisiones técnicas, guías
+├── .env.example             Todas las variables de configuración, explicadas
+├── docs/                    Especificaciones, decisiones técnicas, guía de Docker, guía de la READY API
 ├── data/                    Datos grandes fuera de git (límites DANE); ver data/README.md
-├── nginx/                   default.conf (desarrollo) y production.conf (HTTPS)
-├── backend/
-│   ├── config/              Settings (variables de entorno), URLs, Celery
+├── nginx/                   default.conf (desarrollo, HTTP) y production.conf (plantilla HTTPS)
+├── backend/                 Django
+│   ├── config/              Settings (desde variables de entorno), URLs, Celery
 │   └── apps/
 │       ├── core/            Salud, configuración, auditoría (ApiLog), utilidades GeoJSON
-│       ├── hysplit/         Corridas: parámetros y caché, clientes (mock y real), tdump,
-│       │                    cuota, tareas de Celery y endpoints
+│       ├── hysplit/         Corridas: parámetros y caché, clientes (simulado y real), lectura
+│       │                    del tdump, cuota, resumen de salida, tareas y endpoints
 │       ├── firms/           Cliente FIRMS, almacenamiento y endpoint de focos de calor
 │       ├── sisaire/         Proveedores de estaciones, sincronización y endpoint
-│       ├── boundaries/      Límites DANE: carga del MGN, búsqueda de municipios
+│       ├── boundaries/      Límites DANE: carga del MGN y búsqueda de municipios
 │       └── exports/         Exportación a Shapefile, KMZ y GeoJSON
-└── frontend/src/
+└── frontend/src/            React + TypeScript
     ├── api/                 Cliente HTTP y tipos de la API
-    ├── components/          Paneles, formulario, mapa
+    ├── components/          Paneles, formularios, mapa, tabla de atributos
     ├── layers/              Capas de Leaflet (focos, estaciones, trayectorias)
-    └── hooks/               Carga de datos y seguimiento de corridas
+    ├── hooks/               Carga de datos y seguimiento de corridas
+    └── help.ts              Textos de los íconos de ayuda "?"
 ```
 
-## API
+## API REST
 
 | Método y ruta | Descripción |
 | --- | --- |
 | `GET /api/health/` | Estado de la base de datos y Redis, y modos activos. |
-| `GET /api/config/` | Opciones y límites para la interfaz (datasets, fuentes FIRMS, precisión de la caché). |
+| `GET /api/config/` | Opciones y límites para la interfaz (datasets, fuentes FIRMS, precisión de la caché, límites DANE cargados). |
 | `GET /api/hotspots/?bbox=O,S,E,N&start=AAAA-MM-DD&end=AAAA-MM-DD&sources=...` | Focos de calor FIRMS en GeoJSON. |
-| `GET /api/stations/[?bbox=O,S,E,N]` | Estaciones SISAIRE de la última carga válida en GeoJSON. |
+| `GET /api/stations/[?bbox=O,S,E,N]` | Estaciones SISAIRE de la última carga válida, en GeoJSON. |
+| `GET /api/municipalities/?q=...` | Búsqueda de municipios del DANE (sin distinguir tildes); devuelve su centroide. |
+| `GET /api/municipalities/at/?lat=...&lon=...` | Municipio que contiene un punto. |
 | `POST /api/runs/` | Solicita una corrida. Responde 200 si viene de la caché y 202 si queda en cola o en curso. |
 | `GET /api/runs/` | Histórico de corridas (paginado). |
 | `GET /api/runs/{id}/` | Estado y parámetros de una corrida. |
-| `GET /api/runs/{id}/trajectories/` | Trayectorias (líneas) y nodos en GeoJSON, con el resumen de salida en `metadata.summary` (distancia, altitudes, punto final, divisiones atravesadas). Responde 409 si la corrida no ha terminado. |
+| `GET /api/runs/{id}/trajectories/` | Trayectorias y nodos en GeoJSON, con el resumen de salida en `metadata.summary`. Responde 409 si la corrida no ha terminado. |
 | `GET /api/runs/{id}/export/{shp\|kmz\|geojson}/` | Descarga de una corrida completada. |
-| `GET /api/municipalities/?q=...` | Búsqueda de municipios del DANE sin distinguir tildes; devuelve su centroide. |
-| `GET /api/municipalities/at/?lat=...&lon=...` | Municipio que contiene un punto. |
 | `GET /api/hysplit/quota/` | Consumo del día de la cuota de NOAA. |
 
 Ejemplo de solicitud de corrida (fecha y hora en UTC):
@@ -105,58 +258,103 @@ Ejemplo de solicitud de corrida (fecha y hora en UTC):
 }
 ```
 
-## Caché de corridas
-
-Cada corrida se identifica por una llave calculada con sus parámetros normalizados. Si la llave ya tiene un resultado vigente, se sirve desde la base de datos sin llamar a NOAA; si hay una corrida idéntica en curso, la solicitud se asocia a ella.
-
-**Las coordenadas se redondean a 2 decimales (≈ 1,1 km) antes de calcular la llave, para mejorar el aprovechamiento de la caché.** Se cambia con `HYSPLIT_COORD_DECIMALS` en `.env`. La justificación y el efecto de cambiarlo están en [docs/decisiones-tecnicas.md](docs/decisiones-tecnicas.md#1-redondeo-de-coordenadas-en-la-llave-de-caché).
-
 ## Configuración
 
-Toda la configuración está en `.env` (copia de [.env.example](.env.example), donde cada variable está explicada). Las más importantes son:
+Toda la configuración se hace con variables de entorno en `.env`. En [.env.example](.env.example) cada variable está explicada. Las principales:
 
-| Variable | Valor por defecto | Uso |
+| Variable | Por defecto | Uso |
 | --- | --- | --- |
-| `HYSPLIT_MODE` | `mock` | `mock` (simulado) o `live` (READY API, pendiente de credenciales). |
-| `HYSPLIT_COORD_DECIMALS` | `2` | Precisión de las coordenadas en la llave de caché. |
-| `HYSPLIT_FORECAST_TTL_HOURS` | `6` | Vigencia de corridas con pronóstico (GFS). |
-| `HYSPLIT_DAILY_LIMIT` / `HYSPLIT_DAILY_RESERVE` | `250` / `30` | Cuota diaria de NOAA y reserva para corridas en curso. |
-| `FIRMS_MAP_KEY` | vacío | Clave de FIRMS (obligatoria para ver focos de calor). |
+| `FIRMS_MAP_KEY` | vacío | Clave de FIRMS; sin ella no se muestran focos de calor. |
+| `HYSPLIT_MODE` | `mock` | `mock` (simulado) o `live` (READY Web API, pendiente de credenciales). |
+| `HYSPLIT_COORD_DECIMALS` | `2` | Decimales de las coordenadas en la llave de caché (2 ≈ 1,1 km). |
+| `HYSPLIT_FORECAST_TTL_HOURS` | `6` | Vigencia en caché de las corridas con pronóstico (GFS). |
+| `HYSPLIT_DAILY_LIMIT` / `HYSPLIT_DAILY_RESERVE` | `250` / `30` | Cuota diaria de NOAA y llamadas reservadas para terminar corridas en curso. |
+| `HYSPLIT_RUNS_THROTTLE_RATE` | `30/hour` | Máximo de solicitudes de corridas por dirección IP. |
 | `SISAIRE_MODE` | `fixture` | `fixture` (ejemplo) o `scraper` (pendiente). |
 | `HTTP_PORT` | `8080` | Puerto donde se publica la aplicación. |
+| `VITE_TILE_URL` | OpenStreetMap | Mapa base; en los servidores del IDEAM puede requerirse otro proveedor. |
 
-Las claves nunca se suben al repositorio: `.env` está excluido en `.gitignore`.
+Después de cambiar `.env`, aplique los cambios con `docker compose up -d --force-recreate`.
 
-## Pruebas y calidad
+## Desarrollo
+
+### Pruebas y calidad
 
 ```powershell
-docker compose exec backend pytest                 # pruebas del backend
-docker compose exec backend ruff check .           # estilo y errores comunes (PEP 8)
+docker compose exec backend pytest                 # pruebas del backend (usan PostGIS)
+docker compose exec backend ruff check .           # estilo PEP 8 y errores comunes
+docker compose exec backend ruff format --check .  # formato
 docker compose exec frontend npm run typecheck     # TypeScript estricto
-docker compose exec frontend npm run lint          # linter del frontend
+docker compose exec frontend npm run lint          # linter del frontend (oxlint)
 ```
+
+Mientras los contenedores corren, los cambios en el código se ven solos: el backend se recarga y el frontend se actualiza en el navegador. Los cambios en tareas de Celery requieren `docker compose restart worker beat`.
+
+### Cambios en el modelo de datos
+
+```powershell
+docker compose exec backend python manage.py makemigrations
+docker compose exec backend python manage.py migrate
+```
+
+### Convenciones
+
+- **Idioma:** identificadores de código en inglés; textos de interfaz, documentación y mensajes de commit en español.
+- **Python:** PEP 8 (verificado con ruff), type hints y pruebas con pytest.
+- **Frontend:** TypeScript estricto.
+- **Coordenadas y exportaciones:** WGS 84 (EPSG:4326).
+- **Configuración y secretos:** variables de entorno. Mantenga `.env.example` al día y **nunca suba claves al repositorio**.
+- **Commits:** pequeños y frecuentes. No agregue dependencias sin justificarlas; registre las decisiones en [docs/decisiones-tecnicas.md](docs/decisiones-tecnicas.md).
+- **Alcance:** la aplicación **solo superpone y presenta información**. No se agregan análisis estadísticos, correlaciones, puntuaciones ni atribuciones causales (decisión del IDEAM).
 
 ## Pasar de datos simulados a reales
 
-**HYSPLIT (cuando el IDEAM tenga la API key de NOAA):**
+**HYSPLIT, cuando el IDEAM tenga la API key de NOAA** (se solicita a arl.webmaster@noaa.gov):
 
-1. Leer el documento de autenticación que entrega NOAA y completar el envío de la key en `RealHysplitClient` (`backend/apps/hysplit/clients/live.py`) y en `get_hysplit_client`.
-2. Retirar la verificación `hysplit.E003` (`backend/apps/hysplit/checks.py`).
-3. En `.env`: `HYSPLIT_MODE=live` y `HYSPLIT_API_KEY=...`, y reiniciar backend y worker.
+1. Leer el documento de autenticación que entrega NOAA y completar el envío de la key en `RealHysplitClient` ([backend/apps/hysplit/clients/live.py](backend/apps/hysplit/clients/live.py)) y en `get_hysplit_client`.
+2. Retirar la verificación `hysplit.E003` ([backend/apps/hysplit/checks.py](backend/apps/hysplit/checks.py)), que hoy impide arrancar en modo real.
+3. En `.env`, poner `HYSPLIT_MODE=live` y `HYSPLIT_API_KEY=...`, y recrear los contenedores.
 
-El resto del flujo (caché, seguimiento, lectura del `tdump`, almacenamiento y visualización) no cambia.
+La caché, el seguimiento, la lectura del `tdump`, la tabla de atributos y las exportaciones no cambian.
 
-**SISAIRE (cuando se integre el scraper):**
+**SISAIRE, cuando se integre la herramienta de scraping:**
 
-1. Implementar `ScraperSisaireProvider.fetch_stations` (`backend/apps/sisaire/providers/scraper.py`) para que convierta la salida del scraper en `StationRecord`.
-2. En `.env`: `SISAIRE_MODE=scraper`. La validación, la conservación de la última carga válida y la ejecución programada ya están resueltas.
+1. Implementar `ScraperSisaireProvider.fetch_stations` ([backend/apps/sisaire/providers/scraper.py](backend/apps/sisaire/providers/scraper.py)) para que convierta la salida del scraper en `StationRecord`.
+2. En `.env`, poner `SISAIRE_MODE=scraper`.
+
+La validación, la conservación de la última carga válida y la ejecución programada ya están resueltas.
+
+## Solución de problemas
+
+| Síntoma | Solución |
+| --- | --- |
+| `docker` no se reconoce en la terminal | Abra una terminal nueva o reinicie VS Code después de instalar Docker. |
+| `Cannot connect to the Docker daemon` | Abra Docker Desktop y espere a que el motor esté en ejecución. |
+| `port is already allocated` | Otro programa usa el 8080: cambie `HTTP_PORT` en `.env`. |
+| La capa de focos dice "FIRMS no está configurado" | Falta `FIRMS_MAP_KEY` en `.env`; luego `docker compose up -d --force-recreate`. |
+| La pestaña Municipio dice que los límites no están cargados | Haga los pasos 3 y 5 de la instalación. |
+| `exec ... entrypoint.sh: no such file or directory` | Finales de línea de Windows: `git add --renormalize .` y `docker compose build`. |
+| El backend no arranca | Revise `docker compose logs backend`; suele ser un valor inválido en `.env`. |
+
+Más casos en la [guía de Docker](docs/guia-docker.md#8-problemas-frecuentes).
 
 ## Documentación
 
-- [Guía de instalación y uso de Docker](docs/guia-docker.md)
-- [Decisiones técnicas](docs/decisiones-tecnicas.md)
-- [Especificaciones de diseño](docs/especificaciones-de-diseno.md)
-- [Guía oficial de la READY Web API (NOAA)](docs/READY_Web_API_User_Guide_v0.7.0.pdf)
+| Documento | Contenido |
+| --- | --- |
+| [docs/guia-docker.md](docs/guia-docker.md) | Instalación de Docker en Windows y uso diario con este proyecto. |
+| [docs/decisiones-tecnicas.md](docs/decisiones-tecnicas.md) | Decisiones de implementación y su justificación (caché, cuota, FIRMS, DANE, exportación). |
+| [docs/especificaciones-de-diseno.md](docs/especificaciones-de-diseno.md) | Requisitos, arquitectura, riesgos y criterios de aceptación. |
+| [docs/READY_Web_API_User_Guide_v0.7.0.pdf](docs/READY_Web_API_User_Guide_v0.7.0.pdf) | Guía oficial de la READY Web API de NOAA. |
+| [data/README.md](data/README.md) | Descarga y carga de los límites del DANE. |
+
+## Fuentes de datos
+
+- **Trayectorias:** modelo HYSPLIT de NOAA Air Resources Laboratory, mediante la READY Web API. Las credenciales son institucionales del IDEAM.
+- **Focos de calor:** NASA FIRMS (Fire Information for Resource Management System), sensores VIIRS y MODIS.
+- **Estaciones de calidad del aire:** SISAIRE, IDEAM.
+- **Límites administrativos:** DANE, Marco Geoestadístico Nacional 2021.
+- **Mapa base:** © colaboradores de OpenStreetMap.
 
 ## Licencia
 

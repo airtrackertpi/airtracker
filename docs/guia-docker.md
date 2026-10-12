@@ -109,25 +109,32 @@ Luego aplique el cambio con `wsl --shutdown` y vuelva a abrir Docker Desktop. Ai
 
 ### Primera vez
 
-Desde PowerShell, en la carpeta del proyecto:
+Los pasos completos están en la sección "Instalación local paso a paso" del [README](../README.md#instalación-local-paso-a-paso). En resumen, desde PowerShell:
 
 ```powershell
-cd C:\Trabajo\air-tracker
+git clone https://github.com/airtrackertpi/airtracker.git
+cd airtracker
 Copy-Item .env.example .env
 notepad .env
 ```
 
 En `.env` escriba su clave de FIRMS en la línea `FIRMS_MAP_KEY=` y guarde. El archivo `.env` está excluido de git y nunca debe subirse al repositorio.
 
-Luego construya y arranque todo:
+Luego construya y arranque todo en segundo plano:
 
 ```powershell
-docker compose up --build
+docker compose up --build -d
 ```
 
-La primera vez tarda varios minutos: descarga las imágenes base (PostGIS, Redis, Node, Python, Nginx) e instala las dependencias. Las siguientes veces arranca en segundos.
+La primera vez tarda varios minutos: descarga las imágenes base (PostGIS, Redis, Node, Python, Nginx) e instala las dependencias. Las siguientes veces arranca en segundos. Con `docker compose ps` puede ver cuándo `backend`, `db` y `redis` quedan como *healthy*.
 
-Cuando los registros dejen de avanzar y el backend muestre `Listening at: http://0.0.0.0:8000`, abra en el navegador:
+Si descargó los límites del DANE (ver [data/README.md](../data/README.md)), cárguelos una sola vez:
+
+```powershell
+docker compose exec backend python manage.py load_dane_boundaries
+```
+
+Luego abra en el navegador:
 
 | Dirección | Qué es |
 | --- | --- |
@@ -135,11 +142,11 @@ Cuando los registros dejen de avanzar y el backend muestre `Listening at: http:/
 | <http://localhost:8080/api/health/> | Estado del backend, la base de datos y Redis |
 | <http://localhost:8080/admin/> | Panel de administración de Django |
 
-Para detener todo, presione `Ctrl + C` en la terminal donde corre `docker compose up`.
+> Si prefiere ver los registros en la terminal, arranque sin `-d` (`docker compose up --build`) y detenga todo con `Ctrl + C`.
 
 ### Crear el usuario administrador
 
-Con los contenedores en marcha, en otra terminal:
+Con los contenedores en marcha:
 
 ```powershell
 docker compose exec backend python manage.py createsuperuser
