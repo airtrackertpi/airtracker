@@ -122,6 +122,8 @@ export type RunStationCollection = Collection<Point, RunStationProperties, RunSt
 
 export type RunStatus = 'queued' | 'running' | 'completed' | 'failed'
 export type Direction = 'forward' | 'backward'
+/** archive: análisis de archivo (GDAS1). forecast: pronóstico (GFS); el resultado es un pronóstico. */
+export type Meteorology = 'archive' | 'forecast'
 
 export interface Run {
   id: number
@@ -140,6 +142,7 @@ export interface Run {
   heights_m: number[]
   dataset: string
   dataset_display: string
+  meteorology: Meteorology
   run_type: string
   period_start: string
   period_end: string
@@ -220,6 +223,7 @@ export interface RunSummary {
 export interface TrajectoryMetadata {
   run_id: number
   dataset: string
+  meteorology: Meteorology
   direction: Direction
   simulated: boolean
   attribution: string

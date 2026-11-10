@@ -7,6 +7,7 @@ from rest_framework.views import APIView
 
 from apps.core import geojson
 from apps.hysplit.models import Run
+from apps.hysplit.params import meteorology_kind
 from apps.hysplit.quota import get_quota_status
 from apps.hysplit.serializers import RunCreateSerializer, RunSerializer
 from apps.hysplit.services import QuotaExceededError, request_run
@@ -101,6 +102,7 @@ class RunTrajectoriesView(APIView):
                 metadata={
                     "run_id": run.pk,
                     "dataset": run.dataset,
+                    "meteorology": meteorology_kind(run.dataset),
                     "direction": run.direction,
                     "simulated": run.simulated,
                     "attribution": attribution,

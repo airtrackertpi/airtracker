@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Point } from 'geojson'
 import type {
   DivisionRef,
@@ -7,12 +7,14 @@ import type {
   TrajectoryCollection,
   TrajectoryNodeProperties,
 } from '../api/types'
-import { trajectoryColor } from '../config'
+import { FORECAST_NOTICE, trajectoryColor, trajectoryDash } from '../config'
 import { HELP } from '../help'
 import { formatCoordinates, formatNumber } from '../utils/popup'
 import { formatColombia, formatUtc } from '../utils/time'
+import { nodesByHeight, sameNode, type NodeRef } from '../utils/trajectory'
 import { InfoTip } from './InfoTip'
 import { NearbyStations } from './NearbyStations'
+import { VerticalProfile } from './VerticalProfile'
 
 interface AttributePanelProps {
   run: Run | null
@@ -23,6 +25,9 @@ interface AttributePanelProps {
   actions?: ReactNode
   /** Estaciones SISAIRE cercanas a la corrida, con sus mediciones. */
   stations: { data: RunStationCollection | null; error: string | null }
+  /** Nodo elegido en el mapa, el perfil vertical o la tabla de puntos. */
+  selectedNode: NodeRef | null
+  onSelectNode: (node: NodeRef) => void
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -69,7 +74,15 @@ function InputAttributes({ run, trajectories }: { run: Run; trajectories: Trajec
         <Row label="Alturas iniciales">
           {run.heights_m.map((h) => h.toLocaleString('es-CO')).join(', ')} m sobre el terreno
         </Row>
-        <Row label="Dataset">{run.dataset_display}</Row>
+        <Row label="Dataset">
+          {run.dataset_display}
+          {run.meteorology === 'forecast' && (
+            <>
+              {' '}
+              <span className="badge badge-warning">Pronóstico</span>
+            </>
+          )}
+        </Row>
         <Row label="Periodo simulado">
           {formatUtc(run.period_start)} a {formatUtc(run.period_end)}
         </Row>
@@ -155,12 +168,35 @@ function OutputAttributes({
 function PointsTable({
   trajectories,
   heights,
+  selectedNode,
+  onSelectNode,
 }: {
   trajectories: TrajectoryCollection
   heights: number[]
+  selectedNode: NodeRef | null
+  onSelectNode: (node: NodeRef) => void
 }) {
   const [selected, setSelected] = useState(heights[0])
+  // Al elegir un nodo en el mapa o en el perfil, la tabla pasa a su trayectoria.
+  const [lastNode, setLastNode] = useState(selectedNode)
+  if (selectedNode !== lastNode) {
+    setLastNode(selectedNode)
+    if (selectedNode) setSelected(selectedNode.height_m)
+  }
   const height = heights.includes(selected) ? selected : heights[0]
+  const scroller = useRef<HTMLDivElement>(null)
+  const selectedRow = useRef<HTMLTableRowElement>(null)
+  // Desplaza solo la tabla (no el panel) para que la fila elegida quede a la vista.
+  useEffect(() => {
+    const container = scroller.current
+    const row = selectedRow.current
+    if (!container || !row) return
+    const box = container.getBoundingClientRect()
+    const rowBox = row.getBoundingClientRect()
+    if (rowBox.top < box.top + rowBox.height || rowBox.bottom > box.bottom) {
+      container.scrollTop += rowBox.top - box.top - box.height / 2
+    }
+  }, [selectedNode])
   const summary = trajectories.metadata.summary.trajectories.find((t) => t.height_m === height)
   const nodes = trajectories.features.filter(
     (feature) =>
@@ -192,7 +228,7 @@ function PointsTable({
           <strong>Municipios atravesados:</strong> {divisionList(summary.municipalities)}
         </p>
       )}
-      <div className="points-scroll">
+      <div className="points-scroll" ref={scroller}>
         <table className="attr-grid">
           <thead>
             <tr>
@@ -209,11 +245,25 @@ function PointsTable({
             {nodes.map((feature) => {
               const p = feature.properties as TrajectoryNodeProperties
               const [lon, lat] = (feature.geometry as Point).coordinates
+              const node = { height_m: p.height_m, sequence: p.sequence }
+              const isSelected = sameNode(node, selectedNode)
               return (
-                <tr key={p.sequence}>
+                <tr
+                  key={p.sequence}
+                  ref={isSelected ? selectedRow : undefined}
+                  className={isSelected ? 'selected' : undefined}
+                >
                   <td>
-                    {p.age_hours > 0 ? '+' : ''}
-                    {p.age_hours} h
+                    <button
+                      type="button"
+                      className="link-button"
+                      aria-pressed={isSelected}
+                      title="Ubicar este nodo en el mapa y en el perfil vertical"
+                      onClick={() => onSelectNode(node)}
+                    >
+                      {p.age_hours > 0 ? '+' : ''}
+                      {p.age_hours} h
+                    </button>
                   </td>
                   <td>{formatUtc(p.timestamp).replace(' UTC', '')}</td>
                   <td>{formatColombia(p.timestamp).replace(' hora Colombia', '')}</td>
@@ -231,6 +281,31 @@ function PointsTable({
   )
 }
 
+function Profile({
+  trajectories,
+  heights,
+  selectedNode,
+  onSelectNode,
+}: {
+  trajectories: TrajectoryCollection
+  heights: number[]
+  selectedNode: NodeRef | null
+  onSelectNode: (node: NodeRef) => void
+}) {
+  const series = useMemo(() => {
+    const nodes = nodesByHeight(trajectories)
+    return heights
+      .filter((h) => nodes.has(h))
+      .map((h) => ({
+        height_m: h,
+        color: trajectoryColor(heights, h),
+        dash: trajectoryDash(heights, h),
+        nodes: nodes.get(h) ?? [],
+      }))
+  }, [trajectories, heights])
+  return <VerticalProfile series={series} selected={selectedNode} onSelect={onSelectNode} />
+}
+
 export function AttributePanel({
   run,
   trajectories,
@@ -238,6 +313,8 @@ export function AttributePanel({
   onToggle,
   actions,
   stations,
+  selectedNode,
+  onSelectNode,
 }: AttributePanelProps) {
   const ready = run !== null && trajectories !== null && trajectories.metadata.run_id === run.id
   const heights = run ? [...run.heights_m].sort((a, b) => a - b) : []
@@ -263,6 +340,11 @@ export function AttributePanel({
         <div className="attr-body">
           {ready ? (
             <>
+              {run.meteorology === 'forecast' && (
+                <p className="notice" role="note">
+                  {FORECAST_NOTICE}
+                </p>
+              )}
               <div className="attr-columns">
                 <div>
                   <h3>Atributos de entrada</h3>
@@ -277,10 +359,25 @@ export function AttributePanel({
                 </div>
               </div>
               <h3>
+                Perfil vertical <InfoTip label="perfil vertical">{HELP.profile}</InfoTip>
+              </h3>
+              <Profile
+                trajectories={trajectories}
+                heights={heights}
+                selectedNode={selectedNode}
+                onSelectNode={onSelectNode}
+              />
+              <h3>
                 Puntos de la trayectoria{' '}
                 <InfoTip label="puntos de la trayectoria">{HELP.points}</InfoTip>
               </h3>
-              <PointsTable key={run.id} trajectories={trajectories} heights={heights} />
+              <PointsTable
+                key={run.id}
+                trajectories={trajectories}
+                heights={heights}
+                selectedNode={selectedNode}
+                onSelectNode={onSelectNode}
+              />
               <h3>
                 Estaciones SISAIRE cercanas{' '}
                 <InfoTip label="estaciones SISAIRE cercanas">{HELP.nearbyStations}</InfoTip>

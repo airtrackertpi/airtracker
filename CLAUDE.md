@@ -117,6 +117,7 @@ Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, fron
 - Mediciones SISAIRE (contaminantes criterio) de las estaciones cercanas a cada corrida: panel inferior y exportación (capa de estaciones y tabla de mediciones).
 - Límites del MGN 2021 del DANE en PostGIS (comando `load_dane_boundaries`; los shapefiles van en `data/`, fuera de git).
 - Panel inferior de atributos (entrada, salida por altura con divisiones atravesadas, nodos), íconos de ayuda "?" (`frontend/src/help.ts`).
+- Flechas de dirección en las trayectorias, perfil vertical ligado al mapa y a la tabla de nodos, y marca de pronóstico (GFS) en la interfaz y las exportaciones (docs/decisiones-tecnicas.md, sección 17).
 - Exportación a Shapefile, KMZ y GeoJSON (`/api/runs/{id}/export/...`).
 
 Quedan para después: credenciales y cliente real de HYSPLIT, exportación .tif (requiere corridas de dispersión), autenticación y despliegue en el servidor del IDEAM (plantilla HTTPS en `nginx/production.conf`).

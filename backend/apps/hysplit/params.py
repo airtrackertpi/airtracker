@@ -19,6 +19,8 @@ DATASET_ALIASES = {"ARCH": "GDAS1"}
 # Datos de archivo: una corrida sobre fechas pasadas no cambia y no vence.
 ARCHIVE_DATASETS = frozenset({"GDAS1"})
 GDAS1_START = datetime(2004, 12, 1, tzinfo=UTC)
+METEOROLOGY_ARCHIVE = "archive"
+METEOROLOGY_FORECAST = "forecast"
 # GFS pronostica hasta 384 h (16 días).
 FORECAST_HORIZON = timedelta(hours=384)
 
@@ -31,6 +33,16 @@ MAX_COORD_DECIMALS = 6
 RUN_TYPE_TRAJECTORY = "trajectory"
 DEFAULT_VERTICAL_MOTION = "actual"
 DEFAULT_ENDPOINT_INTERVAL_MINUTES = 60
+
+
+def meteorology_kind(dataset: str) -> str:
+    """Tipo de meteorología del dataset: archivo (análisis GDAS) o pronóstico (GFS).
+
+    Con meteorología de pronóstico la trayectoria es un pronóstico del modelo y no
+    una observación; el IDEAM pide que el resultado lo diga (reunión del 22 de
+    septiembre de 2026).
+    """
+    return METEOROLOGY_ARCHIVE if dataset in ARCHIVE_DATASETS else METEOROLOGY_FORECAST
 
 
 class InvalidParamsError(ValueError):

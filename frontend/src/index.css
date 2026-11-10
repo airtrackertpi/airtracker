@@ -1025,3 +1025,131 @@ button:disabled {
   margin: 0;
   color: var(--color-warning-text);
 }
+
+/* --- Flechas de dirección de las trayectorias --------------------------- */
+
+.trajectory-arrow {
+  background: none;
+  border: none;
+  pointer-events: none;
+}
+
+.trajectory-arrow svg {
+  display: block;
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.6));
+}
+
+.legend-forecast {
+  margin-top: 0.35rem;
+  color: var(--color-warning-text);
+}
+
+/* --- Perfil vertical ---------------------------------------------------- */
+
+.profile {
+  position: relative;
+  margin-bottom: 0.4rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--color-surface);
+  padding-top: 0.2rem;
+}
+
+.profile .hint {
+  margin: 0.2rem 0.6rem 0.5rem;
+}
+
+.profile-chart {
+  display: block;
+  outline: none;
+}
+
+.profile-chart:focus-visible {
+  outline: 2px solid var(--accent-500);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.profile-grid {
+  stroke: var(--ink-700);
+  stroke-width: 1;
+}
+
+.profile-tick {
+  fill: var(--color-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.profile-axis-title {
+  fill: var(--color-muted);
+  font-size: 11px;
+}
+
+.profile-label {
+  fill: var(--color-text);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.profile-line {
+  fill: none;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.profile-crosshair {
+  stroke: var(--color-muted);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.profile-dot {
+  stroke: var(--color-surface);
+  stroke-width: 2;
+}
+
+.profile-selected {
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.profile-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.profile-tooltip {
+  position: absolute;
+  z-index: 2;
+  min-width: 12rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  background: var(--ink-800);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.45);
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+.profile-tooltip-title {
+  color: var(--color-heading);
+  font-weight: 600;
+}
+
+.profile-tooltip-sub {
+  color: var(--color-muted);
+}
+
+.profile-tooltip-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.2rem;
+}
+
+.profile-tooltip-row strong {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}

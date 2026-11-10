@@ -11,6 +11,7 @@ from apps.hysplit.params import (
     MAX_HEIGHT_M,
     MAX_HEIGHTS,
     InvalidParamsError,
+    meteorology_kind,
     normalize_trajectory_params,
 )
 from apps.hysplit.services import params_from_run
@@ -63,6 +64,7 @@ class RunSerializer(serializers.ModelSerializer):
     is_pending = serializers.BooleanField(read_only=True)
     period_start = serializers.SerializerMethodField()
     period_end = serializers.SerializerMethodField()
+    meteorology = serializers.SerializerMethodField()
 
     class Meta:
         model = Run
@@ -83,6 +85,7 @@ class RunSerializer(serializers.ModelSerializer):
             "heights_m",
             "dataset",
             "dataset_display",
+            "meteorology",
             "run_type",
             "period_start",
             "period_end",
@@ -96,6 +99,9 @@ class RunSerializer(serializers.ModelSerializer):
 
     def get_period_start(self, run: Run) -> str:
         return serializers.DateTimeField().to_representation(params_from_run(run).period[0])
+
+    def get_meteorology(self, run: Run) -> str:
+        return meteorology_kind(run.dataset)
 
     def get_period_end(self, run: Run) -> str:
         return serializers.DateTimeField().to_representation(params_from_run(run).period[1])

@@ -1,12 +1,13 @@
 import io
 import json
 import zipfile
+from datetime import UTC, datetime
 from xml.etree import ElementTree as ET
 
 import pytest
 from django.contrib.gis.gdal import DataSource
 
-from apps.exports.attributes import LINE_FIELDS, POINT_FIELDS
+from apps.exports.attributes import FORECAST_WARNING, LINE_FIELDS, POINT_FIELDS
 from apps.exports.models import Export
 from apps.exports.services import _truncate_for_dbf
 from apps.hysplit.services import request_run
@@ -49,6 +50,7 @@ def test_shapefile_zip_has_both_layers_in_wgs84_with_all_fields(client, complete
     assert set(LINE_FIELDS) <= set(lines.fields)
     assert lines.srs.srid == 4326 or "WGS" in lines.srs.name
     assert {feature.get("simulada") for feature in lines} == {"SI"}
+    assert {feature.get("meteo") for feature in lines} == {"archivo"}
 
     points = DataSource(str(folder / "puntos.shp"), encoding="utf-8")[0]
     assert points.geom_type.name == "Point"
@@ -61,6 +63,7 @@ def test_shapefile_zip_has_both_layers_in_wgs84_with_all_fields(client, complete
 
     readme = (folder / "LEAME.txt").read_text(encoding="utf-8")
     assert "CORRIDA SIMULADA" in readme
+    assert "Meteorología de archivo" in readme
     assert "EPSG:4326" in readme
 
 
@@ -96,6 +99,45 @@ def test_geojson_contains_lines_and_nodes_with_metadata(client, completed_run):
     assert kinds.count("Point") == 50
     assert collection["metadata"]["simulada"] is True
     assert "advertencia" in collection["metadata"]
+
+
+def test_forecast_runs_are_labeled_as_forecast_in_every_format(
+    client, mock_mode, enqueued, settings, tmp_path
+):
+    settings.EXPORTS_ROOT = str(tmp_path / "exports")
+    params = make_params(
+        dataset="GFS", direction="forward", start_time=datetime(2025, 3, 2, 12, tzinfo=UTC)
+    )
+    run = request_run(params).run
+    run_to_completion(run.pk)
+    run.refresh_from_db()
+
+    _, geojson_content = download(client, run, "geojson")
+    collection = json.loads(geojson_content)
+    assert collection["metadata"]["meteorologia"] == FORECAST_WARNING
+    lines = [f for f in collection["features"] if f["geometry"]["type"] == "LineString"]
+    assert {f["properties"]["meteo"] for f in lines} == {"pronostico"}
+
+    _, kmz_content = download(client, run, "kmz")
+    with zipfile.ZipFile(io.BytesIO(kmz_content)) as archive:
+        kml = ET.fromstring(archive.read("doc.kml"))
+    description = kml.find("k:Document/k:description", KML_NS).text
+    assert FORECAST_WARNING in description
+
+    _, shp_content = download(client, run, "shp")
+    with zipfile.ZipFile(io.BytesIO(shp_content)) as archive:
+        assert FORECAST_WARNING in archive.read("LEAME.txt").decode("utf-8")
+
+
+def test_files_are_regenerated_when_the_layout_version_changes(client, completed_run):
+    download(client, completed_run, "geojson")
+    Export.objects.filter(run=completed_run).update(content_signature="v1:viejo")
+
+    _, content = download(client, completed_run, "geojson")
+
+    assert "meteorologia" in json.loads(content)["metadata"]
+    export = Export.objects.get(run=completed_run, format="geojson")
+    assert export.content_signature.startswith("v2:")
 
 
 def test_generated_file_is_reused(client, completed_run):

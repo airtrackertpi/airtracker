@@ -16,6 +16,7 @@ import { OriginMarker } from '../layers/OriginMarker'
 import { StationLayer } from '../layers/StationLayer'
 import { TrajectoryLayer } from '../layers/TrajectoryLayer'
 import { clampBounds, type Bounds, type LatLng } from '../utils/geo'
+import type { NodeRef } from '../utils/trajectory'
 
 export interface Versioned<T> {
   data: T
@@ -98,6 +99,8 @@ interface MapViewProps extends MapEventsProps {
   stations: Versioned<StationCollection> | null
   trajectories: Versioned<TrajectoryCollection> | null
   trajectoryHeights: number[]
+  selectedNode: NodeRef | null
+  onSelectNode: (node: NodeRef) => void
   /** Se incrementa para volver a encuadrar la trayectoria a pedido del usuario. */
   fitRequest: number
   focus: FocusRequest | null
@@ -111,6 +114,8 @@ export function MapView({
   stations,
   trajectories,
   trajectoryHeights,
+  selectedNode,
+  onSelectNode,
   fitRequest,
   focus,
   layoutKey,
@@ -141,6 +146,8 @@ export function MapView({
                 data={trajectories.data}
                 heights={trajectoryHeights}
                 version={trajectories.version}
+                selectedNode={selectedNode}
+                onSelectNode={onSelectNode}
               />
             )}
           </LayerGroup>

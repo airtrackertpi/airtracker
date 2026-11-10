@@ -30,6 +30,7 @@ export function RunHistory({ page, error, selectedId, onSelect }: RunHistoryProp
               <small>
                 {run.latitude.toFixed(2)}, {run.longitude.toFixed(2)} · {run.heights_m.join('/')} m
                 · {run.duration_hours} h · {run.status_display}
+                {run.meteorology === 'forecast' && ' · pronóstico'}
                 {run.simulated && ' · simulada'}
               </small>
             </span>

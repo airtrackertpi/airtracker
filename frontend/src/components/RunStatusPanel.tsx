@@ -1,4 +1,5 @@
 import type { Run, RunOutcome } from '../api/types'
+import { FORECAST_NOTICE } from '../config'
 import { formatUtc } from '../utils/time'
 
 interface RunStatusPanelProps {
@@ -43,6 +44,7 @@ export function RunStatusPanel({
         </p>
       )}
       {error && <p className="notice">No se pudo actualizar el estado: {error}</p>}
+      {run.meteorology === 'forecast' && <p className="notice">{FORECAST_NOTICE}</p>}
       {run.simulated && (
         <p className="notice">
           Corrida simulada (HYSPLIT_MODE=mock): la trayectoria no proviene de un cálculo de HYSPLIT.

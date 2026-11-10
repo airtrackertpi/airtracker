@@ -28,7 +28,8 @@ export const HELP = {
     'Datos meteorológicos que alimentan el modelo. GDAS1: archivo histórico global de 1° ' +
     '(unos 111 km) desde diciembre de 2004, para fechas pasadas. GFS: pronóstico global de 1°. ' +
     'GFS 0,25°: pronóstico global de unos 28 km. Los datasets de mayor resolución solo cubren ' +
-    'EE. UU.',
+    'EE. UU. Con GFS el resultado es un pronóstico, no una observación, y así se marca en el ' +
+    'mapa, la tabla de atributos y los archivos exportados.',
   heights:
     'Altura sobre el nivel del terreno (AGL) donde empieza cada trayectoria; hasta 3 por ' +
     'corrida. Cerca de la superficie (10–100 m) representa el aire a nivel del suelo; ' +
@@ -64,6 +65,14 @@ export const HELP = {
     'curso: portal SISAIRE (datos que pueden ser preliminares). SISAIRE publica en hora de ' +
     'Colombia; aquí se muestran en UTC y en hora de Colombia. Se presentan sin procesar y no ' +
     'implican relación causal con la trayectoria.',
+  profile:
+    'Altitud de cada trayectoria (metros sobre el terreno) según la hora. Al elegir un nodo ' +
+    'aquí, en el mapa o en la tabla de puntos, se resalta en los tres. Sirve para ver si la masa ' +
+    'de aire va cerca de la superficie, donde la miden las estaciones, o en altura. El gráfico ' +
+    'muestra los valores de HYSPLIT; no juzga si una estación registrará cambios.',
+  arrows:
+    'Las flechas indican el sentido en que avanza el aire con el tiempo. En una ' +
+    'retrotrayectoria apuntan hacia el origen; en una trayectoria hacia adelante, se alejan de él.',
   points:
     'Nodos de la trayectoria cada hora. La hora relativa es negativa en una retrotrayectoria. ' +
     'Altitud en metros sobre el terreno; la presión la calcula HYSPLIT en cada nodo.',

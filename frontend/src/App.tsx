@@ -24,6 +24,7 @@ import { useRunTracking } from './hooks/useRunTracking'
 import { useStations } from './hooks/useStations'
 import type { Bounds, LatLng } from './utils/geo'
 import { shiftDate, todayUtc, utcDateOf } from './utils/time'
+import type { NodeRef } from './utils/trajectory'
 
 interface Selection {
   run: Run
@@ -54,6 +55,10 @@ function App() {
     runId: number | null
     open: boolean
   }>({ runId: null, open: false })
+  // Nodo elegido en el mapa, el perfil vertical o la tabla de puntos (de una corrida).
+  const [nodeSelection, setNodeSelection] = useState<{ runId: number; node: NodeRef } | null>(
+    null,
+  )
 
   useEffect(() => {
     const controller = new AbortController()
@@ -109,6 +114,14 @@ function App() {
   const loadedRunId = tracking.trajectories?.metadata.run_id ?? null
   const attributesOpen =
     loadedRunId !== null && loadedRunId !== attributesToggle.runId ? true : attributesToggle.open
+
+  const selectedNode = nodeSelection?.runId === loadedRunId ? nodeSelection.node : null
+  const handleSelectNode = useCallback(
+    (node: NodeRef) => {
+      if (loadedRunId !== null) setNodeSelection({ runId: loadedRunId, node })
+    },
+    [loadedRunId],
+  )
 
   const handleOverlayToggle = useCallback((name: string, active: boolean) => {
     setOverlays((current) => ({ ...current, [name]: active }))
@@ -241,6 +254,8 @@ function App() {
                 }
               }
               trajectoryHeights={trajectoryHeights}
+              selectedNode={selectedNode}
+              onSelectNode={handleSelectNode}
               fitRequest={fitRequest}
               focus={focus}
               layoutKey={attributesOpen ? 'attr-open' : 'attr-closed'}
@@ -248,7 +263,10 @@ function App() {
               onBoundsChange={setBounds}
               onOverlayToggle={handleOverlayToggle}
             />
-            <Legend heights={tracking.trajectories ? trajectoryHeights : []} />
+            <Legend
+              heights={tracking.trajectories ? trajectoryHeights : []}
+              forecast={tracking.trajectories?.metadata.meteorology === 'forecast'}
+            />
           </div>
           <AttributePanel
             run={currentRun}
@@ -256,6 +274,8 @@ function App() {
             open={attributesOpen}
             onToggle={() => setAttributesToggle({ runId: loadedRunId, open: !attributesOpen })}
             stations={runStations}
+            selectedNode={selectedNode}
+            onSelectNode={handleSelectNode}
             actions={
               currentRun?.status === 'completed' && (
                 <ExportLinks

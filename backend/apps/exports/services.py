@@ -18,6 +18,7 @@ from apps.exports.attributes import (
     ExportData,
     build_export_data,
     measurements_note,
+    meteorology_note,
     readme_text,
 )
 from apps.exports.models import Export
@@ -63,6 +64,7 @@ def write_geojson(data: ExportData, target: Path) -> None:
     collection["metadata"] = {
         "titulo": data.title,
         "aviso": DISCLAIMER,
+        "meteorologia": meteorology_note(data.run),
         "fuente": data.source,
         "simulada": data.run.simulated,
         **({"advertencia": SIMULATED_WARNING} if data.run.simulated else {}),
@@ -191,7 +193,7 @@ def write_kmz(data: ExportData, target: Path) -> None:
     kml = ET.Element("kml", xmlns="http://www.opengis.net/kml/2.2")
     document = _sub(kml, "Document")
     _sub(document, "name", data.title)
-    description = f"{DISCLAIMER} Fuente: {data.source}."
+    description = f"{meteorology_note(data.run)} {DISCLAIMER} Fuente: {data.source}."
     if data.run.simulated:
         description = f"{SIMULATED_WARNING} {description}"
     _sub(document, "description", description)
@@ -294,6 +296,9 @@ def _kml_stations(document: ET.Element, data: ExportData) -> None:
 
 
 WRITERS = {"shp": write_shapefile_zip, "kmz": write_kmz, "geojson": write_geojson}
+# Se incrementa cuando cambia el contenido de los archivos (campos, avisos), para que
+# los ya generados se vuelvan a crear.
+EXPORT_LAYOUT_VERSION = 2
 
 
 def get_or_create_export(run: Run, fmt: str) -> Export:
@@ -305,11 +310,12 @@ def get_or_create_export(run: Run, fmt: str) -> Export:
 
     root = Path(settings.EXPORTS_ROOT)
     info = run_measurements(run)
-    # Se reutiliza el archivo solo si las mediciones no han cambiado desde que se generó.
+    signature = f"v{EXPORT_LAYOUT_VERSION}:{info.signature}"
+    # Se reutiliza el archivo solo si el formato y las mediciones no han cambiado.
     existing = Export.objects.filter(run=run, format=fmt).first()
     if (
         existing
-        and existing.content_signature == info.signature
+        and existing.content_signature == signature
         and (root / existing.file_path).exists()
     ):
         return existing
@@ -324,7 +330,7 @@ def get_or_create_export(run: Run, fmt: str) -> Export:
         defaults={
             "file_path": relative.as_posix(),
             "size_bytes": target.stat().st_size,
-            "content_signature": info.signature,
+            "content_signature": signature,
         },
     )
     return export

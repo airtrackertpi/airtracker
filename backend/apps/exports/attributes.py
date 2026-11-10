@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from apps.core import geojson
 from apps.hysplit.models import Run
+from apps.hysplit.params import METEOROLOGY_FORECAST, meteorology_kind
 from apps.hysplit.summary import run_summary
 from apps.sisaire.measurements.base import COLOMBIA_TZ
 from apps.sisaire.measurements.services import (
@@ -31,12 +32,26 @@ SIMULATED_WARNING = (
     "y NO proviene de un cálculo de HYSPLIT. Úsela solo para pruebas."
 )
 
+FORECAST_WARNING = (
+    "PRONÓSTICO: la trayectoria se calculó con meteorología de pronóstico (GFS). Es un "
+    "pronóstico del modelo, no una observación."
+)
+ARCHIVE_NOTE = (
+    "Meteorología de archivo (análisis GDAS1). La trayectoria es un resultado del modelo "
+    "HYSPLIT, no una medición."
+)
+METEOROLOGY_LABELS = {METEOROLOGY_FORECAST: "pronostico"}
+
 # Diccionario de campos (se escribe en LEAME.txt).
 LINE_FIELDS = {
     "corrida": "Identificador de la corrida en Air Tracker.",
     "altura_m": "Altura inicial de la trayectoria (m sobre el terreno).",
     "direccion": "forward (hacia adelante) o backward (retrotrayectoria).",
     "dataset": "Datos meteorológicos usados (GDAS1, GFS, GFS0P25).",
+    "meteo": (
+        "pronostico: meteorología de pronóstico (GFS), el resultado es un pronóstico y no una "
+        "observación; archivo: análisis meteorológico de archivo (GDAS1)."
+    ),
     "inicio_utc": "Fecha y hora de inicio en UTC (ISO 8601).",
     "duracion_h": "Duración simulada (horas).",
     "orig_lat": "Latitud del origen usada en el cálculo (redondeada para la caché).",
@@ -191,6 +206,7 @@ def build_export_data(run: Run, measurement_info: RunMeasurements | None = None)
         "corrida": run.pk,
         "direccion": run.direction,
         "dataset": run.dataset,
+        "meteo": METEOROLOGY_LABELS.get(meteorology_kind(run.dataset), "archivo"),
         "inicio_utc": geojson.utc_iso(run.start_time),
         "duracion_h": run.duration_hours,
         "orig_lat": run.latitude,
@@ -253,6 +269,13 @@ def build_export_data(run: Run, measurement_info: RunMeasurements | None = None)
     )
 
 
+def meteorology_note(run: Run) -> str:
+    """Aviso de pronóstico o nota de archivo (LEAME, metadatos y descripción del KMZ)."""
+    if meteorology_kind(run.dataset) == METEOROLOGY_FORECAST:
+        return FORECAST_WARNING
+    return ARCHIVE_NOTE
+
+
 def measurements_note(data: ExportData) -> str:
     """Estado de las mediciones al generar el archivo (va en LEAME y en los metadatos)."""
     info = data.measurement_info
@@ -280,6 +303,8 @@ def readme_text(data: ExportData) -> str:
     if run.simulated:
         lines += [SIMULATED_WARNING, ""]
     lines += [
+        meteorology_note(run),
+        "",
         DISCLAIMER,
         "",
         f"Fuente de la trayectoria: {data.source}.",

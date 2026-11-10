@@ -99,6 +99,7 @@ def test_detail_and_history(client, mock_mode, enqueued):
 
     assert detail.status_code == 200
     assert detail.json()["id"] == run_id
+    assert detail.json()["meteorology"] == "archive"  # GDAS1
     assert history.json()["count"] == 1
     assert history.json()["results"][0]["id"] == run_id
 
@@ -113,6 +114,7 @@ def test_trajectories_are_available_only_after_completion(client, mock_mode, enq
 
     assert pending.status_code == 409
     assert completed.status_code == 200
+    assert completed.json()["metadata"]["meteorology"] == "archive"
     body = completed.json()
     lines = [f for f in body["features"] if f["properties"]["kind"] == "trajectory"]
     nodes = [f for f in body["features"] if f["properties"]["kind"] == "node"]

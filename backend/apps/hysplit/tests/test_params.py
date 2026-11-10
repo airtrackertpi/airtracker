@@ -4,7 +4,12 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
 
-from apps.hysplit.params import InvalidParamsError, TrajectoryParams, round_coordinate
+from apps.hysplit.params import (
+    InvalidParamsError,
+    TrajectoryParams,
+    meteorology_kind,
+    round_coordinate,
+)
 from apps.hysplit.tests.helpers import REFERENCE_NOW, make_params
 
 
@@ -139,3 +144,10 @@ def test_forecast_runs_expire_after_configured_ttl():
     expires = make_params(dataset="GFS").expires_at(REFERENCE_NOW, forecast_ttl_hours=6)
 
     assert expires == REFERENCE_NOW + timedelta(hours=6)
+
+
+@pytest.mark.parametrize(
+    ("dataset", "expected"), [("GDAS1", "archive"), ("GFS", "forecast"), ("GFS0P25", "forecast")]
+)
+def test_meteorology_kind_distinguishes_forecast_from_archive(dataset, expected):
+    assert meteorology_kind(dataset) == expected

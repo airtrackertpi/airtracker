@@ -45,6 +45,7 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
 | Componente | Estado |
 | --- | --- |
 | Mapa, capas, origen por clic, municipio o coordenadas, tabla de atributos | Funcional |
+| Flechas de dirección, perfil vertical ligado al mapa y marca de pronóstico (GFS) | Funcional |
 | Focos de calor FIRMS | **Datos reales** (requiere una clave gratuita, `FIRMS_MAP_KEY`) |
 | Límites DANE (MGN 2021): búsqueda de municipios y divisiones atravesadas | Funcional (requiere descargar y cargar el shapefile; paso 3 de la instalación) |
 | Corridas HYSPLIT, caché, estados y cuota | Funcional con un **cliente simulado** (`HYSPLIT_MODE=mock`). Faltan las credenciales de la READY Web API de NOAA, que gestiona el IDEAM. |

@@ -12,11 +12,31 @@ export const INITIAL_ZOOM = 6
 /** Colores por altura, en el orden que usa HYSPLIT en sus gráficos (rojo, azul, verde). */
 export const TRAJECTORY_COLORS = ['#c92a2a', '#1971c2', '#2b8a3e']
 
+/**
+ * Patrón de línea por altura (continua, guiones, puntos). Es una segunda
+ * codificación además del color: el rojo y el verde de HYSPLIT se confunden con
+ * daltonismo (deuteranopía).
+ */
+export const TRAJECTORY_DASHES: (string | undefined)[] = [undefined, '10 6', '2 6']
+
+function heightIndex(heights: number[], height: number): number {
+  return Math.max(0, heights.indexOf(height))
+}
+
 /** Color de una altura según su posición entre las alturas (ordenadas) de la corrida. */
 export function trajectoryColor(heights: number[], height: number): string {
-  const index = Math.max(0, heights.indexOf(height))
-  return TRAJECTORY_COLORS[index % TRAJECTORY_COLORS.length]
+  return TRAJECTORY_COLORS[heightIndex(heights, height) % TRAJECTORY_COLORS.length]
 }
+
+/** Patrón de línea (stroke-dasharray) de una altura; undefined es línea continua. */
+export function trajectoryDash(heights: number[], height: number): string | undefined {
+  return TRAJECTORY_DASHES[heightIndex(heights, height) % TRAJECTORY_DASHES.length]
+}
+
+/** Aviso para corridas con meteorología de pronóstico (pedido del IDEAM). */
+export const FORECAST_NOTICE =
+  'Pronóstico: la trayectoria se calculó con meteorología de pronóstico (GFS). Es un ' +
+  'pronóstico del modelo, no una observación.'
 
 /** Nombres de las capas en el control de capas. */
 export const OVERLAYS = {
