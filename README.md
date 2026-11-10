@@ -50,13 +50,13 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
 | Exportación de varias corridas en un archivo, con nombre legible y municipio por nodo | Funcional |
 | Focos de calor FIRMS | **Datos reales** (requiere una clave gratuita, `FIRMS_MAP_KEY`) |
 | Límites DANE (MGN 2021): búsqueda de municipios y divisiones atravesadas | Funcional (requiere descargar y cargar el shapefile; paso 3 de la instalación) |
-| Corridas HYSPLIT, caché, estados y cuota | Funcional con un **cliente simulado** (`HYSPLIT_MODE=mock`). Faltan las credenciales de la READY Web API de NOAA, que gestiona el IDEAM. |
+| Corridas HYSPLIT, caché, estados y cuota | Funcional con la **READY Web API real** (`HYSPLIT_MODE=live`, key del proyecto en `.env`) o con el **cliente simulado** (`HYSPLIT_MODE=mock`) para pruebas sin consumir cuota. |
 | Estaciones SISAIRE | **Datos reales** de la capa pública de estaciones del IDEAM (`SISAIRE_MODE=arcgis`), actualizados una vez al día. |
 | Mediciones SISAIRE de las estaciones cercanas a cada corrida | **Datos reales**: datos.gov.co para los años cerrados y portal SISAIRE para el año en curso. Se muestran en el panel inferior y se incluyen en las exportaciones. |
 | Exportación a Shapefile, KMZ y GeoJSON | Funcional |
 | Exportación a .tif | Pendiente: requiere corridas de dispersión |
 
-**Mientras HYSPLIT esté en modo simulado, las trayectorias no tienen valor meteorológico.** Las genera Air Tracker para probar el sistema de punta a punta. La interfaz, la base de datos y los archivos exportados las marcan siempre como *simuladas*.
+**En modo simulado (`HYSPLIT_MODE=mock`), las trayectorias no tienen valor meteorológico.** Las genera Air Tracker para probar el sistema de punta a punta. La interfaz, la base de datos y los archivos exportados las marcan siempre como *simuladas*.
 
 ## Instalación local paso a paso
 
@@ -271,7 +271,7 @@ Toda la configuración se hace con variables de entorno en `.env`. En [.env.exam
 | Variable | Por defecto | Uso |
 | --- | --- | --- |
 | `FIRMS_MAP_KEY` | vacío | Clave de FIRMS; sin ella no se muestran focos de calor. |
-| `HYSPLIT_MODE` | `mock` | `mock` (simulado) o `live` (READY Web API, pendiente de credenciales). |
+| `HYSPLIT_MODE` | `mock` | `mock` (simulado) o `live` (READY Web API; requiere `HYSPLIT_API_KEY`). |
 | `HYSPLIT_COORD_DECIMALS` | `2` | Decimales de las coordenadas en la llave de caché (2 ≈ 1,1 km). |
 | `HYSPLIT_FORECAST_TTL_HOURS` | `6` | Vigencia en caché de las corridas con pronóstico (GFS). |
 | `HYSPLIT_DAILY_LIMIT` / `HYSPLIT_DAILY_RESERVE` | `250` / `30` | Cuota diaria de NOAA y llamadas reservadas para terminar corridas en curso. |
@@ -317,13 +317,13 @@ docker compose exec backend python manage.py migrate
 
 ## Pasar de datos simulados a reales
 
-**HYSPLIT, cuando el IDEAM tenga la API key de NOAA** (se solicita a arl.webmaster@noaa.gov):
+**HYSPLIT con la API key de NOAA** (se solicita a arl.webmaster@noaa.gov):
 
-1. Leer el documento de autenticación que entrega NOAA y completar el envío de la key en `RealHysplitClient` ([backend/apps/hysplit/clients/live.py](backend/apps/hysplit/clients/live.py)) y en `get_hysplit_client`.
-2. Retirar la verificación `hysplit.E003` ([backend/apps/hysplit/checks.py](backend/apps/hysplit/checks.py)), que hoy impide arrancar en modo real.
-3. En `.env`, poner `HYSPLIT_MODE=live` y `HYSPLIT_API_KEY=...`, y recrear los contenedores.
+1. En `.env` (nunca en git), poner `HYSPLIT_MODE=live` y `HYSPLIT_API_KEY=<la key>`.
+2. Recrear los contenedores: `docker compose up -d --force-recreate backend worker beat`.
+3. Verificar: `docker compose exec backend python manage.py check` no debe mostrar errores `hysplit.*`.
 
-La caché, el seguimiento, la lectura del `tdump`, la tabla de atributos y las exportaciones no cambian.
+La key se envía en el encabezado `Ready-API-Key` ([backend/apps/hysplit/clients/live.py](backend/apps/hysplit/clients/live.py)). La caché, el seguimiento, la lectura del `tdump`, la tabla de atributos y las exportaciones no cambian. Cada corrida nueva consume unas 3 a 5 llamadas de las 250 diarias (envío, consultas de estado y descarga); las repetidas salen de la caché sin consumir cuota.
 
 **SISAIRE ya usa datos reales.** Las estaciones vienen de la capa pública "Estaciones Calidad del Aire" del IDEAM (`SISAIRE_MODE=arcgis`, sin credenciales). La herramienta de scraping prevista inicialmente se descartó; las razones están en [docs/especificaciones-de-diseno.md](docs/especificaciones-de-diseno.md#613-registro-de-cambios-al-diseño) (sección 6.13). Para trabajar sin conexión, use `SISAIRE_MODE=fixture` (estaciones de ejemplo).
 

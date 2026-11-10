@@ -21,14 +21,17 @@ def check_hysplit_settings(app_configs, **kwargs) -> list[checks.CheckMessage]:
             errors.append(
                 checks.Error(
                     "HYSPLIT_MODE=live requiere HYSPLIT_API_KEY.",
-                    hint="La key la solicita el IDEAM a arl.webmaster@noaa.gov.",
+                    hint="La key se solicita a arl.webmaster@noaa.gov. Va en .env, nunca en git.",
                     id="hysplit.E002",
                 )
             )
+    if not settings.HYSPLIT_POLL_SCHEDULE_SECONDS or any(
+        seconds < 0 for seconds in settings.HYSPLIT_POLL_SCHEDULE_SECONDS
+    ):
         errors.append(
             checks.Error(
-                "El cliente real de HYSPLIT aún no tiene implementada la autenticación.",
-                hint="Ver apps/hysplit/clients/live.py. Mientras tanto use HYSPLIT_MODE=mock.",
+                "HYSPLIT_POLL_SCHEDULE_SECONDS debe ser una lista de segundos (por ejemplo "
+                "180,120,60).",
                 id="hysplit.E003",
             )
         )

@@ -135,10 +135,25 @@ def test_live_client_submits_checks_status_and_downloads():
     assert content == b"zip"
 
 
-def test_live_client_without_authentication_fails_clearly():
+@responses.activate
+def test_live_client_sends_the_key_in_the_ready_api_key_header():
+    responses.get(
+        f"{NOAA_URL}/api/v1/traj/status/abc",
+        json={"uuid": "abc", "jobStatus": "RUNNING"},
+    )
     client = RealHysplitClient(NOAA_URL, "KEY", 5)
 
-    with pytest.raises(HysplitClientError, match="autenticación"):
+    client.get_trajectory_status("abc")
+
+    headers = responses.calls[0].request.headers
+    assert headers["Ready-API-Key"] == "KEY"
+    assert headers["Accept"] == "application/json"
+
+
+def test_live_client_without_key_fails_clearly():
+    client = RealHysplitClient(NOAA_URL, "", 5)
+
+    with pytest.raises(HysplitClientError, match="HYSPLIT_API_KEY"):
         client.submit_trajectory(make_params())
 
 
@@ -161,8 +176,19 @@ def test_extract_tdump_rejects_invalid_archives():
 
     with pytest.raises(HysplitClientError):
         extract_tdump(b"no es un zip")
-    with pytest.raises(HysplitClientError, match="tdump"):
+    with pytest.raises(HysplitClientError, match="contiene: MESSAGE"):
         extract_tdump(without_tdump.getvalue())
+
+
+def test_extract_tdump_accepts_the_txt_name_used_by_the_real_api():
+    # Contenido del zip real de la READY Web API (corrida del 10 de noviembre de 2026).
+    real = io.BytesIO()
+    with zipfile.ZipFile(real, "w") as archive:
+        for name in ("CONTROL.txt", "SETUP.txt", "MESSAGE.txt", "README.txt"):
+            archive.writestr(name, "")
+        archive.writestr("tdump.txt", "     1     1\n")
+
+    assert extract_tdump(real.getvalue()) == "     1     1\n"
 
 
 # --- Selección por configuración ------------------------------------------------
@@ -180,13 +206,22 @@ def test_client_is_selected_by_mode(settings):
         get_hysplit_client()
 
 
-def test_system_checks_block_live_mode_until_authentication_exists(settings):
+def test_system_checks_require_the_key_in_live_mode(settings):
     settings.HYSPLIT_MODE = "live"
+    settings.HYSPLIT_COORD_DECIMALS = 2
     settings.HYSPLIT_API_KEY = ""
+    assert {error.id for error in check_hysplit_settings(None)} == {"hysplit.E002"}
 
-    ids = {error.id for error in check_hysplit_settings(None)}
+    settings.HYSPLIT_API_KEY = "KEY"
+    assert check_hysplit_settings(None) == []
 
-    assert {"hysplit.E002", "hysplit.E003"} <= ids
+
+def test_system_checks_reject_an_empty_poll_schedule(settings):
+    settings.HYSPLIT_MODE = "mock"
+    settings.HYSPLIT_COORD_DECIMALS = 2
+    settings.HYSPLIT_POLL_SCHEDULE_SECONDS = ()
+
+    assert {error.id for error in check_hysplit_settings(None)} == {"hysplit.E003"}
 
 
 def test_system_checks_accept_mock_mode(settings):

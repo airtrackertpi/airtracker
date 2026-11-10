@@ -21,8 +21,7 @@ def mock_mode(settings):
     settings.HYSPLIT_MOCK_QUEUED_SECONDS = 0
     settings.HYSPLIT_MOCK_RUNNING_SECONDS = 0
     settings.HYSPLIT_MOCK_FAILURE_RATE = 0.0
-    settings.HYSPLIT_POLL_INITIAL_SECONDS = 0
-    settings.HYSPLIT_POLL_MAX_SECONDS = 0
+    settings.HYSPLIT_POLL_SCHEDULE_SECONDS = (0,)
     settings.HYSPLIT_POLL_MAX_ATTEMPTS = 5
     settings.HYSPLIT_DAILY_LIMIT = 250
     settings.HYSPLIT_DAILY_RESERVE = 30

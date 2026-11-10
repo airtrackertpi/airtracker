@@ -1,4 +1,5 @@
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 
@@ -56,3 +57,18 @@ def test_truncated_point_line_raises():
 
     with pytest.raises(TdumpParseError, match="incompleta"):
         parse_tdump(truncated)
+
+
+def test_parses_a_real_tdump_from_the_ready_web_api():
+    # Retrotrayectoria real (GDAS1) desde Bogotá, 20/02/2025 18 UTC, 48 h, 3 alturas.
+    text = (Path(__file__).parent / "data" / "ready_tdump_bogota_2025022018.txt").read_text()
+
+    parsed = parse_tdump(text)
+
+    assert [t.start_height_m for t in parsed.trajectories] == [500.0, 1000.0, 1500.0]
+    assert all(len(t.points) == 49 for t in parsed.trajectories)
+    first, last = parsed.trajectories[0].points[0], parsed.trajectories[0].points[-1]
+    assert (first.latitude, first.longitude) == (4.61, -74.08)
+    assert first.timestamp == datetime(2025, 2, 20, 18, tzinfo=UTC)
+    assert last.timestamp == datetime(2025, 2, 18, 18, tzinfo=UTC)
+    assert last.age_hours == -48

@@ -177,7 +177,8 @@ La caché es el componente que permite operar dentro de la restricción de 250 p
 | Cambios en la capa de estaciones del IDEAM (URL, campos o permisos) o indisponibilidad del servicio | Baja | Media | Proveedor aislado tras la interfaz `SisaireProvider`; URL configurable; validación del lote completo; conservación de la última carga válida; pruebas con una respuesta real guardada |
 | Cambios en el formulario del portal SISAIRE que impidan descargar las mediciones del año en curso | Media | Media | Módulo aislado con los pasos del formulario en un solo archivo; detección explícita de respuestas inesperadas (no se confunden con "sin datos"); mensaje de error visible; se conservan las mediciones ya descargadas; pruebas con respuestas reales guardadas |
 | Diferencia de zona horaria entre SISAIRE (hora local) y HYSPLIT (UTC) | Baja | Alta | Conversión explícita a UTC; ambas horas en la exportación; confirmar con el IDEAM que SISAIRE publica en hora local |
-| Demora en la obtención de credenciales de NOAA | Media | Media | Gestionar la solicitud de forma institucional desde la primera semana |
+| Demora en la obtención de credenciales de NOAA | — | — | Resuelto: NOAA aprobó la key del proyecto el 10 de noviembre de 2026 (ver 6.13) |
+| NOAA no otorga keys de la READY Web API para el uso operativo del IDEAM | Alta | Alta | Adaptador del cliente de HYSPLIT aislado tras `HysplitClient`; evaluar con el IDEAM correr HYSPLIT en su servidor (nuevo adaptador) o solicitar su propia key (ver 6.13) |
 | Resolución espacial limitada de los datos meteorológicos | Alta | Media | Mostrar el dataset utilizado en cada corrida y documentar la limitación |
 | Complejidad de la exportación a .tif | Media | Media | Priorizar .shp y .kmz; implementar .tif al final y solo para corridas de dispersión |
 | Restricciones de red o infraestructura en el IDEAM | Media | Alta | Reunión temprana con el área de TI; entorno Docker idéntico al de desarrollo; lista de dominios a habilitar |
@@ -267,3 +268,18 @@ Las dos fuentes son la misma base: para la estación CAJICA - UMNG, PM2.5, 1 y 2
 **Pendiente con el IDEAM.** Confirmar que SISAIRE publica las horas en hora local de Colombia (UTC−5). El sistema lo asume, convierte a UTC para compararlas con HYSPLIT y conserva la hora local en la exportación.
 
 El detalle de implementación está en `docs/decisiones-tecnicas.md`, sección 16.
+
+### Acceso a la READY Web API de NOAA (noviembre de 2026)
+
+**Qué pasó.** El 10 de noviembre de 2026, NOAA (ARL) aprobó el acceso del proyecto a la READY Web API. Entregó una key a nombre del proyecto académico (UNAL) y una guía de autenticación que pide no redistribuir. Air Tracker ya funciona con la API real: el cliente `RealHysplitClient` envía la key y el resto del sistema no cambió, como se previó con el patrón de adaptadores (6.5).
+
+**Advertencia de NOAA.** Al aprobarla, NOAA indicó que tal vez no pueda dar keys a los usuarios operativos del IDEAM. Recomendó que, para producción, el IDEAM corra HYSPLIT por otra vía.
+
+**Consecuencias para el diseño.**
+
+- La key del proyecto se usa para el desarrollo y la validación (criterios 1 y 3 de 6.11). No es la key de producción.
+- El despliegue en el IDEAM (6.12) necesita una decisión adicional:
+  - solicitar una key propia, que puede no ser aprobada, o
+  - instalar HYSPLIT en el servidor del IDEAM con los archivos meteorológicos de NOAA, como un nuevo adaptador del cliente.
+- El detalle está en `docs/decisiones-tecnicas.md`, sección 19.
+- El seguimiento del estado se ajustó al calendario que recomienda NOAA (3, 2 y luego 1 minuto entre consultas), que consume menos cuota.

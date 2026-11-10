@@ -38,14 +38,17 @@ Aplicación desacoplada: frontend SPA + API REST, todo en contenedores (docker-c
 
 ## Servicios externos y su estado
 
-### HYSPLIT — READY Web API (NOAA/ARL) — SIN CREDENCIALES TODAVÍA
-- Hasta tener la API key, TODO debe funcionar con un cliente simulado (mock). Ver "Patrón de adaptadores".
+### HYSPLIT — READY Web API (NOAA/ARL) — KEY DEL PROYECTO (UNAL) DESDE EL 10 DE NOVIEMBRE DE 2026
+- `RealHysplitClient` envía la key en el encabezado `Ready-API-Key` (`HYSPLIT_MODE=live`, `HYSPLIT_API_KEY` en `.env`). El cliente simulado sigue disponible para pruebas sin consumir cuota.
+- La guía de autenticación de NOAA no se versiona: NOAA pide no redistribuirla. La key nunca va en git, en registros ni en mensajes.
+- **NOAA aprobó la key para el proyecto académico y advirtió que tal vez no pueda dar keys a los usuarios operativos del IDEAM**: para producción el IDEAM debería correr HYSPLIT por otra vía (ver docs/decisiones-tecnicas.md, sección 19).
 - Endpoints principales: `POST /api/v1/traj` (trayectorias), `/api/v1/disp` (dispersión), `/api/v1/sounding` (sondeos). La referencia oficial es `docs/READY_Web_API_User_Guide_v0.7.0.pdf`; consultarla antes de implementar el cliente real.
 - Es asíncrona: se crea la solicitud, se recibe un `uuid`, se consulta el estado (QUEUED, RUNNING, COMPLETED, etc.) y se descarga un zip con resultados.
 - Trayectorias: `direction` forward/backward, duración hasta 120 h, hasta 3 alturas por corrida, salida en gif/kmz/shp. Dispersión: hasta 24 h; produce `cdump` (base del .tif).
 - Datasets útiles para Colombia: GFS (1°), GFS0p25 (0.25°), GDAS1 (histórico desde dic. 2004). Los de alta resolución son solo de EE. UU.
 - **Límite de 250 llamadas por día por usuario**; las consultas de estado y las descargas también cuentan. El servidor no es operacional (sin garantía de disponibilidad).
-- La key la solicita el IDEAM como institución (arl.webmaster@noaa.gov).
+- La key se solicitó a arl.webmaster@noaa.gov (titular: Gabriel Jaime Herrera Alfaro, UNAL).
+- Seguimiento del estado con el calendario que recomienda NOAA: 3 min, 2 min y luego cada minuto (`HYSPLIT_POLL_SCHEDULE_SECONDS`).
 
 ### FIRMS (NASA) — disponible, gratuito
 - Requiere `MAP_KEY` gratuita (registro). Consulta por área (bounding box) o país, y rango de fechas. Límite aproximado: 5.000 transacciones cada 10 minutos.
@@ -112,7 +115,7 @@ Repositorio: https://github.com/airtrackertpi/airtracker
 
 Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, frontend, Nginx):
 - Mapa con tema oscuro, control de capas y origen por clic, búsqueda de municipio (DANE) o coordenadas.
-- Corridas HYSPLIT con el cliente simulado (`HYSPLIT_MODE=mock`): caché, deduplicación, estados (en cola, calculando, completada, error), seguimiento con esperas crecientes y control de cuota. Cambiar a la API real es configuración más completar la autenticación en `RealHysplitClient`.
+- Corridas HYSPLIT con el cliente simulado (`HYSPLIT_MODE=mock`): caché, deduplicación, estados (en cola, calculando, completada, error), seguimiento con esperas crecientes y control de cuota. Con la key en `.env` y `HYSPLIT_MODE=live` usa la READY Web API real.
 - Focos de calor FIRMS reales (requiere `FIRMS_MAP_KEY`) y estaciones SISAIRE reales desde la capa del IDEAM (`SISAIRE_MODE=arcgis`), con símbolo por tipo y enlace a la ficha técnica.
 - Mediciones SISAIRE (contaminantes criterio) de las estaciones cercanas a cada corrida: panel inferior y exportación (capa de estaciones y tabla de mediciones).
 - Límites del MGN 2021 del DANE en PostGIS (comando `load_dane_boundaries`; los shapefiles van en `data/`, fuera de git).
@@ -121,7 +124,7 @@ Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, fron
 - Exportación a Shapefile, KMZ y GeoJSON (`/api/runs/{id}/export/...`), también de varias corridas en un archivo (`/api/runs/export/{formato}/?ids=...`), con nombre legible y municipio por nodo.
 - Coordenadas en grados decimales o en grados, minutos y segundos, y filtros por trayectoria, departamento y horas (docs/decisiones-tecnicas.md, sección 18).
 
-Quedan para después: credenciales y cliente real de HYSPLIT, exportación .tif (requiere corridas de dispersión), autenticación y despliegue en el servidor del IDEAM (plantilla HTTPS en `nginx/production.conf`).
+Quedan para después: validar corridas reales contra la web de HYSPLIT, definir cómo correrá HYSPLIT en producción en el IDEAM, exportación .tif (requiere corridas de dispersión), autenticación y despliegue en el servidor del IDEAM (plantilla HTTPS en `nginx/production.conf`).
 
 ## Cómo trabajar en el repositorio
 
@@ -132,7 +135,7 @@ Quedan para después: credenciales y cliente real de HYSPLIT, exportación .tif 
 
 ## Pendientes con el IDEAM
 
-- Credenciales de la READY Web API (gestión institucional).
+- Cómo correrá HYSPLIT en producción: NOAA advirtió que tal vez no dé keys de la READY Web API a los usuarios operativos del IDEAM. Opciones: pedirla de todos modos, o correr HYSPLIT en el servidor del IDEAM (nuevo adaptador del cliente).
 - Confirmar que la capa "Estaciones Calidad del Aire" es la fuente oficial que debe usar Air Tracker, y qué son las 515 estaciones que lista el portal SISAIRE y no están en la capa.
 - Confirmar que SISAIRE publica las horas en hora local de Colombia (UTC−5); el sistema lo asume para convertir a UTC.
 - Mecanismo de autenticación (si lo habrá) y política de acceso (intranet o público).

@@ -50,7 +50,8 @@ La base de datos tiene una restricción única parcial: solo puede existir una c
 
 ## 5. Seguimiento del estado en NOAA
 
-- Las consultas de estado usan **esperas crecientes**: 30 s, 60 s, 120 s, 240 s y luego cada 300 s, con un máximo de 20 consultas por corrida (configurable). Con el cliente simulado las esperas son de 3 a 10 s.
+- Las consultas de estado siguen el calendario que **recomienda NOAA** en su guía de autenticación: la primera a los 3 minutos, la segunda 2 minutos después y luego cada minuto, con un máximo de 20 consultas por corrida (`HYSPLIT_POLL_SCHEDULE_SECONDS` y `HYSPLIT_POLL_MAX_ATTEMPTS`). Una trayectoria suele tardar unos minutos, así que la mayoría de corridas se resuelve con 1 o 2 consultas. Con el cliente simulado las esperas son de 3 a 10 s.
+  - Antes se usaban esperas crecientes desde 30 s (30, 60, 120, 240 y 300 s). Para una corrida de 3 minutos eso eran 3 consultas, en lugar de 1.
 - La tarea de Celery **se reprograma** en lugar de dormir, para no ocupar al worker.
 - Cada tarea **reserva** la corrida durante 2 minutos: una tarea duplicada (por ejemplo, una reentrega de Celery) no consulta a NOAA dos veces.
 - Celery Beat revisa cada 5 minutos si hay corridas en curso sin actividad (por ejemplo, tras reiniciar el worker) y las reanuda.
@@ -311,3 +312,39 @@ También responden a la reunión del 22 de septiembre de 2026 (minutos 09:04 y 4
 ### Fuera de alcance por ahora
 
 Las corridas en serie (por ejemplo, cada 6 horas) y la carga de coordenadas desde un archivo (TXT, CSV o Excel) multiplican las llamadas a NOAA, que tiene un límite de 250 por día. No se implementan hasta acordar con el IDEAM un límite de cuota para corridas en lote.
+
+## 19. Cliente real de HYSPLIT y uso de la key en producción
+
+### Autenticación
+
+- NOAA aprobó el acceso a la READY Web API el 10 de noviembre de 2026, con una key a nombre del proyecto (Gabriel Jaime Herrera Alfaro, UNAL), y envió aparte la guía de autenticación.
+- La key va en el encabezado `Ready-API-Key` de cada llamada (`ready_api_key_headers` en `apps/hysplit/clients/live.py`). Se lee de `HYSPLIT_API_KEY`, solo en `.env`. Nunca se escribe en registros ni en mensajes de error: se reemplaza por `***`.
+- **La guía de autenticación no se agrega al repositorio:** NOAA pide no redistribuirla y el repositorio es público. El código solo usa el nombre del encabezado.
+- Con `HYSPLIT_MODE=live` y sin key, `manage.py check` falla con `hysplit.E002`. La verificación que bloqueaba el modo real mientras faltaba la autenticación se retiró.
+- La guía de autenticación usa `model` y la guía de la API usa `meteorologicalData`. La API acepta los dos nombres (guía v0.7.0, tabla de entradas de trayectoria), y se mantiene `meteorologicalData`.
+
+### Corridas simuladas y reales en la misma base
+
+- La caché y la deduplicación solo reutilizan corridas del mismo origen que el modo actual. En modo `live`, una corrida simulada con la misma llave nunca se sirve como real, y en modo `mock` no se gasta una real.
+- La restricción de una sola corrida en curso por llave es por llave y origen (`cache_key`, `simulated`), migración `hysplit.0002`.
+- Las corridas simuladas siguen en el histórico, marcadas como tales.
+
+### Contenido real del zip de resultados
+
+- La guía (sección 2.3) dice que el zip trae `tdump`, `SETUP.CFG`, `CONTROL` y `MESSAGE`. La primera corrida real (10 de noviembre de 2026) trajo `tdump.txt`, `CONTROL.txt`, `SETUP.txt`, `MESSAGE.txt` y `README.txt`.
+- El lector acepta `tdump` y `tdump.txt`. Si no encuentra ninguno, el error lista los archivos que sí trae el zip.
+- Ese tdump real se guarda como dato de prueba (`apps/hysplit/tests/data/`).
+
+### Consumo de cuota
+
+- Una corrida nueva cuesta un envío, entre 1 y 3 consultas de estado (sección 5) y una descarga: unas 3 a 5 llamadas de las 250 diarias.
+- Las corridas repetidas salen de la caché y no consumen cuota (sección 1).
+
+### Uso en producción en el IDEAM (pendiente)
+
+- Al aprobar la key, NOAA advirtió que tal vez no pueda dar keys a los usuarios operativos del IDEAM. Recomendó que, para producción, el IDEAM corra HYSPLIT por otra vía.
+- La key actual sirve para el desarrollo y la validación del proyecto académico. No debe usarse como la key de producción del IDEAM ni compartirse con terceros.
+- **Opciones a decidir con el IDEAM:**
+  1. Que el IDEAM solicite su propia key a NOAA, sabiendo que puede no ser aprobada.
+  2. Correr HYSPLIT en el servidor del IDEAM. NOAA distribuye la versión para Linux a usuarios registrados. Requiere descargar los archivos meteorológicos en formato ARL (GDAS1, GFS) desde los servidores de NOAA. Air Tracker lo incorporaría como un nuevo adaptador del cliente (por ejemplo, `LocalHysplitClient`, con `HYSPLIT_MODE=local`). El resto del sistema no cambia, porque ya lee el `tdump`.
+- La opción 2 tiene costos: espacio en disco y descargas periódicas de meteorología, y verificar los términos de uso de HYSPLIT para una instalación institucional.

@@ -85,10 +85,9 @@ def params_from_run(run: Run) -> TrajectoryParams:
 
 
 def poll_delay(attempt: int) -> int:
-    """Espera antes de la siguiente consulta de estado: se duplica hasta el máximo."""
-    return min(
-        settings.HYSPLIT_POLL_INITIAL_SECONDS * 2**attempt, settings.HYSPLIT_POLL_MAX_SECONDS
-    )
+    """Espera antes de la consulta de estado número attempt; la última se repite."""
+    schedule = settings.HYSPLIT_POLL_SCHEDULE_SECONDS
+    return schedule[min(attempt, len(schedule) - 1)]
 
 
 def _enqueue_submission(run_id: int) -> None:
@@ -109,12 +108,15 @@ def _enqueue_status_check(run_id: int, countdown: int = 0) -> None:
 def request_run(params: TrajectoryParams, *, now: datetime | None = None) -> RunRequestResult:
     now = now or timezone.now()
     key = params.cache_key()
+    # Las corridas simuladas nunca se sirven como reales (ni al revés): la caché y la
+    # deduplicación solo reutilizan corridas del mismo origen que el modo actual.
+    simulated = settings.HYSPLIT_MODE == "mock"
 
     # Dos intentos: si otra solicitud idéntica crea la corrida al mismo tiempo,
     # la restricción única de la base de datos lo detecta y se vuelve a buscar.
     for _ in range(2):
         cached = (
-            Run.objects.filter(cache_key=key, status=Run.Status.COMPLETED)
+            Run.objects.filter(cache_key=key, simulated=simulated, status=Run.Status.COMPLETED)
             .filter(Q(expires_at__isnull=True) | Q(expires_at__gt=now))
             .order_by("-completed_at")
             .first()
@@ -122,7 +124,9 @@ def request_run(params: TrajectoryParams, *, now: datetime | None = None) -> Run
         if cached is not None:
             return RunRequestResult(cached, "cache_hit")
 
-        pending = Run.objects.filter(cache_key=key, status__in=Run.PENDING_STATUSES).first()
+        pending = Run.objects.filter(
+            cache_key=key, simulated=simulated, status__in=Run.PENDING_STATUSES
+        ).first()
         if pending is not None:
             return RunRequestResult(pending, "in_progress")
 
@@ -147,7 +151,7 @@ def request_run(params: TrajectoryParams, *, now: datetime | None = None) -> Run
                     dataset=params.dataset,
                     vertical_motion=params.vertical_motion,
                     endpoint_interval_minutes=params.endpoint_interval_minutes,
-                    simulated=settings.HYSPLIT_MODE == "mock",
+                    simulated=simulated,
                     next_check_at=now,
                 )
                 transaction.on_commit(partial(_enqueue_submission, run.pk))

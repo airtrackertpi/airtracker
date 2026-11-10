@@ -107,13 +107,23 @@ def parse_daily_counts(data: dict[str, Any]) -> DailyCounts | None:
         return None
 
 
+TDUMP_NAMES = ("tdump", "tdump.txt")
+
+
 def extract_tdump(zip_bytes: bytes) -> str:
-    """Extrae el archivo tdump del zip de resultados (guía, sección 2.3)."""
+    """Extrae el archivo tdump del zip de resultados (guía, sección 2.3).
+
+    La guía lo llama tdump, pero la API real lo entrega como tdump.txt (junto con
+    CONTROL.txt, SETUP.txt, MESSAGE.txt y README.txt); se aceptan los dos nombres.
+    """
     try:
         with zipfile.ZipFile(io.BytesIO(zip_bytes)) as archive:
-            names = [n for n in archive.namelist() if n.rsplit("/", 1)[-1].lower() == "tdump"]
+            names = [n for n in archive.namelist() if n.rsplit("/", 1)[-1].lower() in TDUMP_NAMES]
             if not names:
-                raise HysplitClientError("El zip de resultados no contiene el archivo tdump.")
+                found = ", ".join(archive.namelist()[:10]) or "vacío"
+                raise HysplitClientError(
+                    f"El zip de resultados no contiene el archivo tdump (contiene: {found})."
+                )
             return archive.read(names[0]).decode("utf-8", errors="replace")
     except zipfile.BadZipFile as exc:
         raise HysplitClientError("La descarga de resultados no es un zip válido.") from exc

@@ -16,14 +16,17 @@ from apps.hysplit.params import TrajectoryParams
 AuthHeaders = Callable[[str], dict[str, str]]
 
 
+def ready_api_key_headers(api_key: str) -> dict[str, str]:
+    """La key va en el encabezado Ready-API-Key (guía de autenticación que NOAA entrega
+    con la key; no se versiona porque NOAA pide no redistribuirla)."""
+    return {"Ready-API-Key": api_key}
+
+
 class RealHysplitClient(HysplitClient):
     """Cliente de la READY Web API de NOAA (docs/READY_Web_API_User_Guide_v0.7.0.pdf).
 
-    PENDIENTE: la forma de enviar la API key se describe en un documento que
-    NOAA entrega al registrarse. Cuando el IDEAM lo tenga, implemente una
-    función auth_headers(api_key) -> encabezados y úsela en get_hysplit_client.
-    Mientras tanto, cualquier llamada falla con un mensaje explícito y la
-    verificación hysplit.E003 impide arrancar con HYSPLIT_MODE=live.
+    La key se envía en el encabezado Ready-API-Key en cada llamada. Nunca se
+    escribe en registros ni en mensajes de error.
     """
 
     simulated = False
@@ -39,18 +42,15 @@ class RealHysplitClient(HysplitClient):
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
         self._timeout = timeout
-        self._auth_headers = auth_headers
+        self._auth_headers = auth_headers or ready_api_key_headers
         self._session = session or requests.Session()
 
     def _hide_key(self, text: str) -> str:
         return text.replace(self._api_key, "***") if self._api_key else text
 
     def _request(self, method: str, path: str, accept: str, **kwargs: Any) -> requests.Response:
-        if self._auth_headers is None:
-            raise HysplitClientError(
-                "La autenticación con la READY Web API aún no está implementada "
-                "(falta el documento de autenticación de NOAA)."
-            )
+        if not self._api_key:
+            raise HysplitClientError("Falta HYSPLIT_API_KEY para llamar a la READY Web API.")
         headers = {"Accept": accept, **self._auth_headers(self._api_key)}
         try:
             response = self._session.request(

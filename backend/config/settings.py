@@ -165,9 +165,16 @@ HYSPLIT_FORECAST_TTL_HOURS = env_int("HYSPLIT_FORECAST_TTL_HOURS", 6)
 HYSPLIT_DAILY_LIMIT = env_int("HYSPLIT_DAILY_LIMIT", 250)
 HYSPLIT_DAILY_RESERVE = env_int("HYSPLIT_DAILY_RESERVE", 30)
 
-# Seguimiento del estado con esperas crecientes: cada consulta consume cuota.
-HYSPLIT_POLL_INITIAL_SECONDS = env_int("HYSPLIT_POLL_INITIAL_SECONDS", 3 if _hysplit_mock else 30)
-HYSPLIT_POLL_MAX_SECONDS = env_int("HYSPLIT_POLL_MAX_SECONDS", 10 if _hysplit_mock else 300)
+# Esperas (segundos) antes de cada consulta de estado; la última se repite. Cada
+# consulta consume cuota. En live se usa lo que recomienda NOAA: 3 min, 2 min y
+# después 1 min (una trayectoria suele tardar unos minutos).
+HYSPLIT_POLL_SCHEDULE_SECONDS = tuple(
+    int(part)
+    for part in env_str(
+        "HYSPLIT_POLL_SCHEDULE_SECONDS", "3,6,10" if _hysplit_mock else "180,120,60"
+    ).split(",")
+    if part.strip()
+)
 HYSPLIT_POLL_MAX_ATTEMPTS = env_int("HYSPLIT_POLL_MAX_ATTEMPTS", 20)
 
 HYSPLIT_MOCK_QUEUED_SECONDS = env_int("HYSPLIT_MOCK_QUEUED_SECONDS", 4)

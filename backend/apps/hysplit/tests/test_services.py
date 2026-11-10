@@ -99,7 +99,25 @@ def test_database_rejects_two_pending_runs_with_the_same_key(mock_mode, enqueued
             duration_hours=run.duration_hours,
             heights_m=run.heights_m,
             dataset=run.dataset,
+            simulated=run.simulated,
         )
+
+
+@pytest.mark.django_db
+def test_simulated_runs_are_never_served_as_real(mock_mode, enqueued):
+    simulated = request_run(make_params()).run
+    run_to_completion(simulated.pk)
+    pending_simulated = request_run(make_params(direction="forward")).run
+
+    mock_mode.HYSPLIT_MODE = "live"
+    real = request_run(make_params())
+    real_forward = request_run(make_params(direction="forward"))
+
+    assert real.outcome == "created" and not real.run.simulated
+    assert real.run.pk != simulated.pk
+    # Una corrida simulada en curso tampoco bloquea ni se comparte con una real.
+    assert real_forward.outcome == "created"
+    assert real_forward.run.pk != pending_simulated.pk
 
 
 @pytest.mark.django_db
@@ -156,11 +174,10 @@ def test_cache_keeps_serving_when_quota_is_exhausted(mock_mode, enqueued):
     assert request_run(make_params()).outcome == "cache_hit"
 
 
-def test_status_checks_back_off_up_to_the_maximum(settings):
-    settings.HYSPLIT_POLL_INITIAL_SECONDS = 30
-    settings.HYSPLIT_POLL_MAX_SECONDS = 300
+def test_status_checks_follow_the_schedule_and_repeat_the_last_wait(settings):
+    settings.HYSPLIT_POLL_SCHEDULE_SECONDS = (180, 120, 60)
 
-    assert [poll_delay(n) for n in range(6)] == [30, 60, 120, 240, 300, 300]
+    assert [poll_delay(n) for n in range(6)] == [180, 120, 60, 60, 60, 60]
 
 
 @pytest.mark.django_db
@@ -181,8 +198,7 @@ def test_run_fails_after_maximum_status_checks(mock_mode, enqueued):
 
 @pytest.mark.django_db
 def test_duplicate_or_early_tasks_are_ignored(mock_mode, enqueued):
-    mock_mode.HYSPLIT_POLL_INITIAL_SECONDS = 60
-    mock_mode.HYSPLIT_POLL_MAX_SECONDS = 60
+    mock_mode.HYSPLIT_POLL_SCHEDULE_SECONDS = (60,)
     run = request_run(make_params()).run
     process_submission(run.pk)
 

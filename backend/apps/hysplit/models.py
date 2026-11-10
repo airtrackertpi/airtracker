@@ -74,7 +74,7 @@ class Run(models.Model):
             # Solo puede haber una corrida en curso por llave: dos solicitudes
             # idénticas simultáneas no pueden generar dos llamadas a NOAA.
             models.UniqueConstraint(
-                fields=["cache_key"],
+                fields=["cache_key", "simulated"],
                 condition=models.Q(status__in=["queued", "running"]),
                 name="unique_pending_run_per_cache_key",
             ),
