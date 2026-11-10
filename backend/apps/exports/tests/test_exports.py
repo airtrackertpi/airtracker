@@ -9,6 +9,7 @@ from django.contrib.gis.gdal import DataSource
 
 from apps.exports.attributes import (
     FORECAST_WARNING,
+    HOTSPOT_FIELDS,
     LINE_FIELDS,
     MIXED_METEOROLOGY_NOTE,
     POINT_FIELDS,
@@ -262,3 +263,55 @@ def test_combined_export_validates_the_request(client, two_runs, mock_mode, enqu
     assert client.get(f"/api/runs/export/tif/?ids={first},{two_runs[1].pk}").status_code == 404
     settings.EXPORT_MAX_RUNS = 1
     assert combined(client, two_runs, "shp").status_code == 400
+
+
+def test_every_format_includes_the_nearby_firms_hotspots(
+    client, completed_run, settings, tmp_path, monkeypatch
+):
+    from apps.firms import runs as firms_runs
+    from apps.firms.tests.test_runs import StubFirmsClient, record
+
+    settings.FIRMS_MAP_KEY = "KEY"
+    settings.FIRMS_DEFAULT_SOURCES = ["VIIRS_SNPP_NRT"]
+    origin = completed_run.trajectories.first().points.order_by("sequence").first()
+    near = record(
+        "VIIRS_SNPP_NRT",
+        origin.location.y + 0.02,
+        origin.location.x,
+        datetime(2025, 2, 10, 6, 30, tzinfo=UTC),
+    )
+    monkeypatch.setattr(firms_runs, "get_firms_client", lambda: StubFirmsClient([near]))
+
+    _, content = download(client, completed_run, "shp")
+    with zipfile.ZipFile(io.BytesIO(content)) as archive:
+        archive.extractall(tmp_path)
+        readme = archive.read("LEAME.txt").decode("utf-8")
+    focos = DataSource(str(tmp_path / "focos.shp"), encoding="utf-8")[0]
+    assert len(focos) == 1
+    assert set(HOTSPOT_FIELDS) <= set(focos.fields)
+    assert focos[0].get("fuente") == "VIIRS_SNPP_NRT"
+    assert focos[0].get("fecha_utc") == "2025-02-10T06:30:00Z"
+    assert focos[0].get("fecha_loc") == "2025-02-10T01:30:00-05:00"
+    assert 0 < focos[0].get("dist_km") < 25
+    assert "Capa focos" in readme and "1 focos de calor" in readme
+    assert "no implica que el fuego haya" in readme
+
+    _, kmz = download(client, completed_run, "kmz")
+    with zipfile.ZipFile(io.BytesIO(kmz)) as archive:
+        root = ET.fromstring(archive.read("doc.kml"))
+    names = [f.find("k:name", KML_NS).text for f in root.findall("k:Document/k:Folder", KML_NS)]
+    assert names[-1] == "Focos de calor (FIRMS)"
+
+    _, geo = download(client, completed_run, "geojson")
+    collection = json.loads(geo)
+    layers = [feature["properties"]["capa"] for feature in collection["features"]]
+    assert layers.count("foco") == 1 and layers.count("trayectoria") == 2
+    assert "1 focos" in collection["metadata"]["focos_estado"]
+
+
+def test_export_states_when_firms_is_not_available(client, completed_run):
+    _, content = download(client, completed_run, "geojson")
+
+    metadata = json.loads(content)["metadata"]
+    assert "FOCOS INCOMPLETOS" in metadata["focos_estado"]
+    assert "FIRMS_MAP_KEY" in metadata["focos_estado"]

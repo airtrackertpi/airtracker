@@ -4,10 +4,12 @@ Solo describen la geometría de las trayectorias; no hacen análisis ni
 atribución causal (ver CLAUDE.md, "Lo que la app NO hace").
 """
 
+from datetime import datetime, timedelta
 from typing import Any
 
 from django.contrib.gis.db.models.functions import Length
 from django.db import connection
+from django.utils import timezone
 
 from apps.boundaries.models import AdminDivision
 from apps.boundaries.services import boundaries_loaded, division_payload, municipality_at
@@ -120,3 +122,17 @@ def run_summary(run: Run) -> dict[str, Any]:
         "departments": _merge([t["departments"] for t in trajectories]),
         "municipalities": _merge([t["municipalities"] for t in trajectories]),
     }
+
+
+def run_window(run: Run, now: datetime | None = None) -> tuple[datetime, datetime]:
+    """Horas (UTC) que cubre la corrida, sin pasar de la hora actual.
+
+    Hacia atrás desde el inicio en una retrotrayectoria y hacia adelante en una
+    directa. Lo usan las mediciones SISAIRE y los focos FIRMS de la corrida.
+    """
+    span = timedelta(hours=run.duration_hours)
+    if run.direction == Run.Direction.BACKWARD:
+        start, end = run.start_time - span, run.start_time
+    else:
+        start, end = run.start_time, run.start_time + span
+    return start, min(end, now or timezone.now())

@@ -20,11 +20,13 @@ from apps.exports.attributes import (
     ExportData,
     build_combined_export_data,
     build_export_data,
+    hotspots_note,
     measurements_note,
     meteorology_note,
     readme_text,
 )
 from apps.exports.models import Export
+from apps.firms.runs import run_hotspots
 from apps.hysplit.models import Run
 from apps.sisaire.measurements.services import run_measurements
 
@@ -41,6 +43,8 @@ KML_COLORS = ["ff2a2ac9", "ffc27119", "ff3e8a2b"]
 DBF_MAX_TEXT = 254
 # Rombos como en el mapa: azul para estaciones fijas, morado para indicativas.
 KML_STATION_COLORS = {"fija": "ffc27119", "indicativa": "ffb5369c"}
+# Focos de calor en naranja, como en el mapa.
+KML_HOTSPOT_COLOR = "ff1a7cf5"
 
 
 class ExportError(Exception):
@@ -70,8 +74,20 @@ def _collection(features: list[dict], name: str) -> dict[str, Any]:
 # --- GeoJSON --------------------------------------------------------------------
 
 
+def _with_layer(features: list[dict], layer: str) -> list[dict]:
+    return [
+        {**feature, "properties": {"capa": layer, **feature["properties"]}} for feature in features
+    ]
+
+
 def write_geojson(data: ExportData, target: Path) -> None:
-    collection = _collection(data.lines + data.points + data.stations, "air_tracker")
+    collection = _collection(
+        _with_layer(data.lines, "trayectoria")
+        + _with_layer(data.points, "nodo")
+        + _with_layer(data.stations, "estacion")
+        + _with_layer(data.hotspots, "foco"),
+        "air_tracker",
+    )
     collection["metadata"] = {
         "titulo": data.title,
         "aviso": DISCLAIMER,
@@ -86,6 +102,12 @@ def write_geojson(data: ExportData, target: Path) -> None:
         ),
         "mediciones_estado": measurements_note(data),
         "mediciones_fuente": "SISAIRE – IDEAM (datos.gov.co y portal SISAIRE)",
+        "capas": (
+            "El campo 'capa' distingue cada elemento: trayectoria, nodo, estacion (SISAIRE) "
+            "o foco (FIRMS)."
+        ),
+        "focos_estado": hotspots_note(data),
+        "focos_fuente": "NASA FIRMS (https://firms.modaps.eosdis.nasa.gov/)",
     }
     # Miembro adicional (RFC 7946, sección 6.1): la tabla de mediciones.
     collection["mediciones"] = data.measurements
@@ -155,6 +177,8 @@ def write_shapefile_zip(data: ExportData, target: Path) -> None:
         ]
         if data.stations:
             layers.append(("estaciones", "POINT", data.stations))
+        if data.hotspots:
+            layers.append(("focos", "POINT", data.hotspots))
         if data.measurements:
             # Tabla sin geometría: ogr2ogr escribe solo el .dbf.
             rows = [
@@ -272,6 +296,8 @@ def write_kmz(data: ExportData, target: Path) -> None:
 
     if data.stations:
         _kml_stations(document, data)
+    if data.hotspots:
+        _kml_hotspots(document, data)
 
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("doc.kml", ET.tostring(kml, encoding="utf-8", xml_declaration=True))
@@ -339,10 +365,39 @@ def _kml_stations(document: ET.Element, data: ExportData) -> None:
         _sub(point, "coordinates", _coordinates([feature["geometry"]["coordinates"]]))
 
 
+def _kml_hotspots(document: ET.Element, data: ExportData) -> None:
+    style = _sub(document, "Style", id="foco")
+    icon_style = _sub(style, "IconStyle")
+    _sub(icon_style, "color", KML_HOTSPOT_COLOR)
+    _sub(icon_style, "scale", "0.6")
+    icon = _sub(icon_style, "Icon")
+    _sub(icon, "href", "http://maps.google.com/mapfiles/kml/shapes/firedept.png")
+    label_style = _sub(style, "LabelStyle")
+    _sub(label_style, "scale", "0")
+    folder = _sub(document, "Folder")
+    _sub(folder, "name", "Focos de calor (FIRMS)")
+    _sub(folder, "description", hotspots_note(data))
+    parents: dict[int, ET.Element] = {}
+    for run in data.runs:
+        if data.combined:
+            parents[run.pk] = _sub(folder, "Folder")
+            _sub(parents[run.pk], "name", f"Focos · corrida {run.pk}")
+        else:
+            parents[run.pk] = folder
+    for feature in data.hotspots:
+        props = feature["properties"]
+        placemark = _sub(parents[props["corrida"]], "Placemark")
+        _sub(placemark, "name", f"{props['fuente']} · {props['fecha_utc']}")
+        _sub(placemark, "styleUrl", "#foco")
+        _extended_data(placemark, props)
+        point = _sub(placemark, "Point")
+        _sub(point, "coordinates", _coordinates([feature["geometry"]["coordinates"]]))
+
+
 WRITERS = {"shp": write_shapefile_zip, "kmz": write_kmz, "geojson": write_geojson}
 # Se incrementa cuando cambia el contenido de los archivos (campos, avisos), para que
 # los ya generados se vuelvan a crear.
-EXPORT_LAYOUT_VERSION = 3
+EXPORT_LAYOUT_VERSION = 4
 
 
 def get_or_create_export(run: Run, fmt: str) -> Export:
@@ -354,8 +409,9 @@ def get_or_create_export(run: Run, fmt: str) -> Export:
 
     root = Path(settings.EXPORTS_ROOT)
     info = run_measurements(run)
-    signature = f"v{EXPORT_LAYOUT_VERSION}:{info.signature}"
-    # Se reutiliza el archivo solo si el formato y las mediciones no han cambiado.
+    fires = run_hotspots(run)
+    signature = f"v{EXPORT_LAYOUT_VERSION}:{info.signature}:{fires.signature}"
+    # Se reutiliza el archivo solo si el formato, las mediciones y los focos no han cambiado.
     existing = Export.objects.filter(run=run, format=fmt).first()
     if (
         existing
@@ -367,7 +423,7 @@ def get_or_create_export(run: Run, fmt: str) -> Export:
     relative = Path(f"run_{run.pk}") / export_filename(run, fmt)
     target = root / relative
     target.parent.mkdir(parents=True, exist_ok=True)
-    WRITERS[fmt](build_export_data(run, info), target)
+    WRITERS[fmt](build_export_data(run, info, fires), target)
     export, _ = Export.objects.update_or_create(
         run=run,
         format=fmt,

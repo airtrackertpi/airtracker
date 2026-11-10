@@ -6,6 +6,9 @@ Formato verificado en https://firms.modaps.eosdis.nasa.gov/api/area/ :
 
 DÍAS va de 1 a 5 y FECHA (AAAA-MM-DD) es el primer día del bloque: la API
 devuelve las detecciones de FECHA a FECHA + DÍAS - 1.
+
+Las fechas que cubre cada fuente se consultan en
+/api/data_availability/csv/{MAP_KEY}/ALL (columnas data_id, min_date, max_date).
 """
 
 import csv
@@ -106,6 +109,24 @@ def _parse_row(row: dict[str, str], source: str) -> HotspotRecord:
     )
 
 
+def parse_availability_csv(text: str) -> dict[str, tuple[date, date]]:
+    """Primer y último día con datos de cada fuente (respuesta de data_availability)."""
+    content = text.lstrip("﻿").strip()
+    header = content.splitlines()[0] if content else ""
+    if not header.lower().startswith("data_id"):
+        raise FirmsError(f"Respuesta inesperada de FIRMS: {header[:200]}")
+    availability: dict[str, tuple[date, date]] = {}
+    for row in csv.DictReader(io.StringIO(content)):
+        try:
+            availability[row["data_id"].strip()] = (
+                date.fromisoformat(row["min_date"].strip()),
+                date.fromisoformat(row["max_date"].strip()),
+            )
+        except (KeyError, ValueError, AttributeError):
+            continue
+    return availability
+
+
 def parse_area_csv(text: str, source: str) -> list[HotspotRecord]:
     """Convierte la respuesta CSV de FIRMS en registros.
 
@@ -157,13 +178,9 @@ class FirmsClient:
             f"{start:%Y-%m-%d}"
         )
 
-    def fetch_area(self, source: str, bbox: BBox, start: date, days: int) -> list[HotspotRecord]:
-        if source not in FIRMS_SOURCES:
-            raise ValueError(f"Fuente FIRMS no soportada: {source}")
-        if not 1 <= days <= MAX_DAY_RANGE:
-            raise ValueError(f"FIRMS acepta de 1 a {MAX_DAY_RANGE} días por consulta.")
+    def _fetch(self, url: str) -> str:
         try:
-            response = self._get(self.area_url(source, bbox, start, days), timeout=self._timeout)
+            response = self._get(url, timeout=self._timeout)
         except requests.RequestException as exc:
             # El mensaje de requests incluye la URL, que contiene la MAP_KEY; por
             # eso se oculta y no se encadena la excepción original.
@@ -175,4 +192,18 @@ class FirmsClient:
                 f"{self._hide_key(response.text.strip()[:200])}",
                 status_code=response.status_code,
             )
-        return parse_area_csv(response.text, source)
+        return response.text
+
+    def fetch_area(self, source: str, bbox: BBox, start: date, days: int) -> list[HotspotRecord]:
+        if source not in FIRMS_SOURCES:
+            raise ValueError(f"Fuente FIRMS no soportada: {source}")
+        if not 1 <= days <= MAX_DAY_RANGE:
+            raise ValueError(f"FIRMS acepta de 1 a {MAX_DAY_RANGE} días por consulta.")
+        return parse_area_csv(self._fetch(self.area_url(source, bbox, start, days)), source)
+
+    def availability_url(self) -> str:
+        return f"{self._base_url}/api/data_availability/csv/{self._map_key}/ALL"
+
+    def fetch_availability(self) -> dict[str, tuple[date, date]]:
+        """Primer y último día con datos de cada fuente de FIRMS."""
+        return parse_availability_csv(self._fetch(self.availability_url()))

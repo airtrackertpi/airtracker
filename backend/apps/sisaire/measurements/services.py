@@ -24,6 +24,7 @@ from django.utils import timezone
 from apps.core.audit import api_call
 from apps.core.models import ApiLog
 from apps.hysplit.models import Run, Trajectory
+from apps.hysplit.summary import run_window
 from apps.sisaire.measurements.base import (
     COLOMBIA_TZ,
     MeasurementRecord,
@@ -77,16 +78,6 @@ def nearby_stations(run: Run) -> list[NearbyStation]:
         NearbyStation(stations[station_id], round(distance / 1000, 2))
         for station_id, distance in distances.items()
     ]
-
-
-def run_window(run: Run, now: datetime | None = None) -> tuple[datetime, datetime]:
-    """Horas (UTC) que cubre la corrida, sin pasar de la hora actual."""
-    span = timedelta(hours=run.duration_hours)
-    if run.direction == Run.Direction.BACKWARD:
-        start, end = run.start_time - span, run.start_time
-    else:
-        start, end = run.start_time, run.start_time + span
-    return start, min(end, now or timezone.now())
 
 
 def window_days(start: datetime, end: datetime) -> list[date]:

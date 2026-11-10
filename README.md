@@ -53,7 +53,7 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
 | Corridas HYSPLIT, caché, estados y cuota | Funcional con la **READY Web API real** (`HYSPLIT_MODE=live`, key del proyecto en `.env`) o con el **cliente simulado** (`HYSPLIT_MODE=mock`) para pruebas sin consumir cuota. |
 | Estaciones SISAIRE | **Datos reales** de la capa pública de estaciones del IDEAM (`SISAIRE_MODE=arcgis`), actualizados una vez al día. |
 | Mediciones SISAIRE de las estaciones cercanas a cada corrida | **Datos reales**: datos.gov.co para los años cerrados y portal SISAIRE para el año en curso. Se muestran en el panel inferior y se incluyen en las exportaciones. |
-| Exportación a Shapefile, KMZ y GeoJSON | Funcional |
+| Exportación a Shapefile, KMZ y GeoJSON | Funcional: trayectorias, nodos, estaciones SISAIRE con sus mediciones y focos FIRMS cercanos |
 | Exportación a .tif | Pendiente: requiere corridas de dispersión |
 
 **En modo simulado (`HYSPLIT_MODE=mock`), las trayectorias no tienen valor meteorológico.** Las genera Air Tracker para probar el sistema de punta a punta. La interfaz, la base de datos y los archivos exportados las marcan siempre como *simuladas*.
@@ -277,6 +277,7 @@ Toda la configuración se hace con variables de entorno en `.env`. En [.env.exam
 | `HYSPLIT_DAILY_LIMIT` / `HYSPLIT_DAILY_RESERVE` | `250` / `30` | Cuota diaria de NOAA y llamadas reservadas para terminar corridas en curso. |
 | `HYSPLIT_RUNS_THROTTLE_RATE` | `30/hour` | Máximo de solicitudes de corridas por dirección IP. |
 | `SISAIRE_STATION_BUFFER_KM` | `25` | Distancia máxima de una estación a la trayectoria para incluir sus mediciones. |
+| `FIRMS_RUN_BUFFER_KM` | `25` | Distancia máxima de un foco de calor a la trayectoria para incluirlo en la exportación. |
 | `SISAIRE_POLLUTANTS` | `PM10,PM2.5,O3,NO2,SO2,CO` | Contaminantes cuyas mediciones se traen. |
 | `SISAIRE_MODE` | `arcgis` | `arcgis` (capa oficial de estaciones del IDEAM) o `fixture` (datos de ejemplo, sin conexión). |
 | `HTTP_PORT` | `8080` | Puerto donde se publica la aplicación. |

@@ -67,7 +67,7 @@ flowchart TD
 | RF8 | Permitir activar, desactivar y superponer las capas de forma independiente. |
 | RF9 | Almacenar cada consulta resuelta, evitando repetir llamadas a la API, y mantener un histórico que permita reabrir y comparar corridas en el mapa. |
 | RF10 | Informar al usuario el estado de cada solicitud asíncrona (en cola, calculando, completada o con error). |
-| RF11 | Exportar los resultados en formatos .shp, .kmz y .tif conservando la tabla de atributos (parámetros de entrada, coordenadas, tiempos y altitudes). |
+| RF11 | Exportar los resultados en formatos .shp, .kmz y .tif conservando la tabla de atributos (parámetros de entrada, coordenadas, tiempos y altitudes), junto con las estaciones SISAIRE y los focos de calor FIRMS cercanos a la trayectoria en las horas de la corrida. |
 | RF12 | Registrar cada llamada a servicios externos y cada sincronización de estaciones SISAIRE (servicio, fecha, estado) para trazabilidad y control del consumo de la cuota diaria. |
 | RF13 | Ejecutar de forma programada la sincronización de estaciones SISAIRE, validar y normalizar las estaciones obtenidas y registrar el resultado de cada ejecución, conservando la última carga válida ante una falla. |
 | RF14 | Mostrar y exportar, para cada corrida, las mediciones horarias de contaminantes criterio (PM10, PM2.5, O3, NO2, SO2 y CO) de las estaciones SISAIRE cercanas a la trayectoria, en las horas que cubre la corrida, tal como las publica SISAIRE (ver 6.13). |

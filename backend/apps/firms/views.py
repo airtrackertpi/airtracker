@@ -1,11 +1,14 @@
+from django.shortcuts import get_object_or_404
 from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core import geojson
 from apps.firms.client import FirmsError, FirmsNotConfiguredError
+from apps.firms.runs import run_hotspots, run_hotspots_payload
 from apps.firms.serializers import HotspotQuerySerializer
 from apps.firms.services import HotspotQuery, ensure_hotspots, query_hotspots
+from apps.hysplit.models import Run
 
 
 class HotspotListView(APIView):
@@ -44,3 +47,17 @@ class HotspotListView(APIView):
                 },
             )
         )
+
+
+class RunHotspotsView(APIView):
+    """Focos FIRMS cercanos a una corrida, en sus horas: los mismos de la exportación.
+
+    Si FIRMS falla, responde 200 con las detecciones disponibles y el error en
+    metadata.error, como la exportación.
+    """
+
+    def get(self, request: Request, pk: int) -> Response:
+        run = get_object_or_404(Run, pk=pk)
+        if run.status != Run.Status.COMPLETED:
+            return Response({"detail": "La corrida aún no tiene resultados."}, status=409)
+        return Response(run_hotspots_payload(run, run_hotspots(run)))

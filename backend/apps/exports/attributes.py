@@ -12,6 +12,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from apps.core import geojson
+from apps.firms.runs import RunHotspots, run_hotspots
 from apps.hysplit.models import Run
 from apps.hysplit.params import METEOROLOGY_FORECAST, meteorology_kind
 from apps.hysplit.summary import node_divisions, run_summary
@@ -133,6 +134,29 @@ MEASUREMENT_FIELDS = {
         "puede ser preliminar)."
     ),
 }
+ID_FOCO = "Identificador del foco en la corrida: corrida-identificador interno de Air Tracker."
+HOTSPOT_FIELDS = {
+    "corrida": "Identificador de la corrida en Air Tracker.",
+    "id_foco": ID_FOCO,
+    "fuente": (
+        "Fuente de FIRMS: satélite y procesamiento (SP: estándar, histórico; NRT: casi tiempo "
+        "real)."
+    ),
+    "satelite": "Satélite según FIRMS (N: S-NPP, N20: NOAA-20, N21: NOAA-21, T: Terra, A: Aqua).",
+    "instrum": "Instrumento (VIIRS o MODIS).",
+    "fecha_utc": "Fecha y hora de la detección en UTC (ISO 8601), paso del satélite.",
+    "fecha_loc": "Fecha y hora de la detección en hora local de Colombia (UTC-5).",
+    "confianza": "Confianza según FIRMS: VIIRS l/n/h (baja, nominal, alta); MODIS de 0 a 100.",
+    "brillo_k": "Temperatura de brillo (K): banda I4 en VIIRS, banda 21/22 en MODIS.",
+    "frp_mw": "Potencia radiativa del fuego (MW).",
+    "dia_noche": "D: detección diurna; N: nocturna.",
+    "lat": "Latitud de la detección (centro del píxel).",
+    "lon": "Longitud de la detección (centro del píxel).",
+    "dist_km": (
+        "Distancia mínima a la trayectoria (km). Es un criterio espacial de selección, "
+        "no una relación causal."
+    ),
+}
 SOURCE_LABELS = {
     SisaireMeasurement.Source.OPEN_DATA: "datos.gov.co",
     SisaireMeasurement.Source.PORTAL: "portal SISAIRE",
@@ -152,6 +176,8 @@ class ExportData:
     source: str
     stations: list[dict[str, Any]]  # features GeoJSON (puntos)
     measurements: list[dict[str, Any]]  # filas de la tabla mediciones
+    hotspot_infos: list[RunHotspots]
+    hotspots: list[dict[str, Any]]  # features GeoJSON (puntos)
 
     @property
     def combined(self) -> bool:
@@ -226,6 +252,34 @@ def _stations_and_measurements(
     return stations, rows
 
 
+def _hotspots(run: Run, info: RunHotspots) -> list[dict[str, Any]]:
+    features = []
+    for item in info.hotspots:
+        hotspot = item.hotspot
+        features.append(
+            geojson.feature(
+                geojson.point(hotspot.longitude, hotspot.latitude),
+                {
+                    "corrida": run.pk,
+                    "id_foco": f"{run.pk}-{hotspot.pk}",
+                    "fuente": hotspot.source,
+                    "satelite": hotspot.satellite,
+                    "instrum": hotspot.instrument,
+                    "fecha_utc": geojson.utc_iso(hotspot.acquired_at),
+                    "fecha_loc": _local_iso(hotspot.acquired_at),
+                    "confianza": hotspot.confidence,
+                    "brillo_k": hotspot.brightness,
+                    "frp_mw": hotspot.frp,
+                    "dia_noche": hotspot.daynight,
+                    "lat": hotspot.latitude,
+                    "lon": hotspot.longitude,
+                    "dist_km": item.distance_km,
+                },
+            )
+        )
+    return features
+
+
 DIRECTION_SHORT = {"forward": "adelante", "backward": "retro"}
 SIMULATED_SOURCE = "Simulada por Air Tracker (no es un cálculo de HYSPLIT)"
 NOAA_SOURCE = "NOAA Air Resources Laboratory, HYSPLIT (READY Web API)"
@@ -247,9 +301,12 @@ class _RunPart:
     points: list[dict[str, Any]]
     stations: list[dict[str, Any]]
     measurements: list[dict[str, Any]]
+    hotspots: list[dict[str, Any]]
 
 
-def _run_part(run: Run, info: RunMeasurements, generated_at: datetime) -> _RunPart:
+def _run_part(
+    run: Run, info: RunMeasurements, hotspot_info: RunHotspots, generated_at: datetime
+) -> _RunPart:
     summary = run_summary(run)
     divisions = node_divisions(run)
     simulated = "SI" if run.simulated else "NO"
@@ -320,7 +377,7 @@ def _run_part(run: Run, info: RunMeasurements, generated_at: datetime) -> _RunPa
                 )
             )
     stations, measurements = _stations_and_measurements(run, info)
-    return _RunPart(lines, points, stations, measurements)
+    return _RunPart(lines, points, stations, measurements, _hotspots(run, hotspot_info))
 
 
 def _source_text(runs: list[Run]) -> str:
@@ -332,18 +389,32 @@ def _source_text(runs: list[Run]) -> str:
     return f"{NOAA_SOURCE}, y corridas simuladas por Air Tracker (ver el campo simulada)"
 
 
-def build_export_data(run: Run, measurement_info: RunMeasurements | None = None) -> ExportData:
+def build_export_data(
+    run: Run,
+    measurement_info: RunMeasurements | None = None,
+    hotspot_info: RunHotspots | None = None,
+) -> ExportData:
     """Datos para exportar una corrida."""
-    return build_combined_export_data([run], [measurement_info or run_measurements(run)])
+    return build_combined_export_data(
+        [run],
+        [measurement_info or run_measurements(run)],
+        [hotspot_info or run_hotspots(run)],
+    )
 
 
 def build_combined_export_data(
-    runs: list[Run], measurement_infos: list[RunMeasurements] | None = None
+    runs: list[Run],
+    measurement_infos: list[RunMeasurements] | None = None,
+    hotspot_infos: list[RunHotspots] | None = None,
 ) -> ExportData:
     """Datos para exportar varias corridas en un solo archivo (o una sola)."""
     infos = measurement_infos or [run_measurements(run) for run in runs]
+    fires = hotspot_infos or [run_hotspots(run) for run in runs]
     generated_at = timezone.now()
-    parts = [_run_part(run, info, generated_at) for run, info in zip(runs, infos, strict=True)]
+    parts = [
+        _run_part(run, info, fire, generated_at)
+        for run, info, fire in zip(runs, infos, fires, strict=True)
+    ]
     if len(runs) == 1:
         run = runs[0]
         title = (
@@ -362,6 +433,8 @@ def build_combined_export_data(
         source=_source_text(runs),
         stations=[f for part in parts for f in part.stations],
         measurements=[row for part in parts for row in part.measurements],
+        hotspot_infos=fires,
+        hotspots=[f for part in parts for f in part.hotspots],
     )
 
 
@@ -400,6 +473,35 @@ def measurements_note(data: ExportData) -> str:
         f"MEDICIONES INCOMPLETAS: al generar el archivo aún faltaban {missing} días-estación "
         f"por descargar{which}. Vuelva a descargar el archivo más tarde para obtenerlas."
     )
+
+
+FIRMS_CITATION = (
+    "Datos de focos de calor: NASA Fire Information for Resource Management System (FIRMS), "
+    "https://firms.modaps.eosdis.nasa.gov/, parte del ESDIS de la NASA."
+)
+
+
+def hotspots_note(data: ExportData) -> str:
+    """Estado de los focos FIRMS al generar el archivo (va en LEAME y en los metadatos)."""
+    pairs = list(zip(data.runs, data.hotspot_infos, strict=True))
+    problems = []
+    for run, info in pairs:
+        prefix = f"corrida {run.pk}: " if data.combined else ""
+        if info.error:
+            problems.append(f"{prefix}{info.error}")
+        elif info.truncated:
+            problems.append(
+                f"{prefix}se incluyen solo los primeros {settings.FIRMS_MAX_FEATURES} focos "
+                "(FIRMS_MAX_FEATURES)."
+            )
+    count = sum(len(info.hotspots) for _, info in pairs)
+    text = (
+        f"{count} focos de calor a menos de {settings.FIRMS_RUN_BUFFER_KM:g} km de la "
+        "trayectoria en las horas de la corrida."
+    )
+    if problems:
+        text = f"FOCOS INCOMPLETOS ({'; '.join(problems)}) {text}"
+    return text
 
 
 def readme_text(data: ExportData) -> str:
@@ -457,6 +559,25 @@ def readme_text(data: ExportData) -> str:
         "SISAIRE publica las horas en hora local de Colombia (UTC-5); se incluyen en UTC para",
         "compararlas con la trayectoria y en hora local como referencia.",
         *[f"{name}: {description}" for name, description in MEASUREMENT_FIELDS.items()],
+        "",
+        "Capa focos (focos de calor FIRMS cercanos a la trayectoria)",
+        "-----------------------------------------------------------",
+        f"Detecciones a menos de {settings.FIRMS_RUN_BUFFER_KM:g} km de alguna trayectoria, en "
+        "las horas de la corrida (las mismas de la tabla mediciones).",
+        "La cercanía es un criterio espacial de selección; no implica que el fuego haya",
+        "influido en la masa de aire ni en las mediciones.",
+        *[
+            f"Fuentes{f' de la corrida {run.pk}' if data.combined else ''}: "
+            f"{', '.join(info.sources) or 'ninguna'}."
+            for run, info in zip(data.runs, data.hotspot_infos, strict=True)
+        ],
+        "Para cada satélite se usa el procesamiento estándar (SP) en los días que FIRMS ya",
+        "publicó y el casi tiempo real (NRT) después; nunca los dos el mismo día.",
+        "Cada foco corresponde al paso de un satélite (VIIRS y MODIS pasan unas pocas veces",
+        "al día): un periodo sin detecciones no significa que no haya habido fuego.",
+        hotspots_note(data),
+        FIRMS_CITATION,
+        *[f"{name}: {description}" for name, description in HOTSPOT_FIELDS.items()],
         "",
         "En el Shapefile, los textos de más de 254 caracteres (por ejemplo, listas largas de",
         "municipios) se recortan y terminan en '...'; los formatos KMZ y GeoJSON los conservan",

@@ -186,7 +186,9 @@ El razonamiento completo está en las [especificaciones de diseño, sección 6.1
   - Si se mezclan corridas de pronóstico y de archivo, el aviso lo indica y el campo `meteo` distingue cada línea.
   - El archivo combinado no se guarda: se arma a pedido, porque las combinaciones posibles son muchas y cada archivo pesa poco.
 - **Pronóstico o archivo:** el campo `meteo` de la capa `trayectorias` vale `pronostico` (GFS) o `archivo` (GDAS1). Las corridas con pronóstico llevan además un aviso en `LEAME.txt`, en la descripción del KMZ y en los metadatos del GeoJSON (sección 17).
-- **Regeneración por cambios de formato (versión actual: 3):** la huella guardada en `Export.content_signature` incluye una versión del formato (`EXPORT_LAYOUT_VERSION`). Al cambiar campos o avisos se incrementa, y los archivos ya generados se vuelven a crear al pedirlos.
+- **Focos de calor FIRMS:** el Shapefile agrega la capa `focos`, el KMZ la carpeta "Focos de calor (FIRMS)" y el GeoJSON los focos como puntos. Detalle en la sección 20.
+- **Campo `capa` en el GeoJSON:** todas las capas van en una sola colección. El campo `capa` (`trayectoria`, `nodo`, `estacion` o `foco`) permite separarlas en QGIS con un filtro.
+- **Regeneración por cambios de formato (versión actual: 4):** la huella guardada en `Export.content_signature` incluye una versión del formato (`EXPORT_LAYOUT_VERSION`). Al cambiar campos o avisos se incrementa, y los archivos ya generados se vuelven a crear al pedirlos.
 - **Corridas simuladas:** quedan marcadas en el nombre del archivo (`_SIMULADA`), en el campo `simulada` y en una advertencia (`LEAME.txt`, descripción del KMZ y metadatos del GeoJSON).
 - **Colores en el KMZ:** son los mismos por altura que en el mapa (rojo, azul y verde, como en los gráficos de HYSPLIT).
 - **Estaciones y mediciones SISAIRE:** el Shapefile agrega la capa `estaciones` y la tabla `mediciones` (`.dbf` sin geometría, y también `mediciones.csv`); el GeoJSON agrega las estaciones como puntos y la tabla en el miembro `mediciones`; el KMZ agrega la carpeta "Estaciones SISAIRE" con la tabla horaria en el globo de cada estación. Detalle en la sección 16.
@@ -348,3 +350,45 @@ Las corridas en serie (por ejemplo, cada 6 horas) y la carga de coordenadas desd
   1. Que el IDEAM solicite su propia key a NOAA, sabiendo que puede no ser aprobada.
   2. Correr HYSPLIT en el servidor del IDEAM. NOAA distribuye la versión para Linux a usuarios registrados. Requiere descargar los archivos meteorológicos en formato ARL (GDAS1, GFS) desde los servidores de NOAA. Air Tracker lo incorporaría como un nuevo adaptador del cliente (por ejemplo, `LocalHysplitClient`, con `HYSPLIT_MODE=local`). El resto del sistema no cambia, porque ya lee el `tdump`.
 - La opción 2 tiene costos: espacio en disco y descargas periódicas de meteorología, y verificar los términos de uso de HYSPLIT para una instalación institucional.
+
+## 20. Focos de calor FIRMS en la exportación de una corrida
+
+En el mapa, los focos se consultan por el área visible y las fechas del filtro (sección 8). Los archivos exportados traen además, para cada corrida, los focos cercanos a la trayectoria, para que el usuario los tenga junto a la trayectoria en su SIG (`apps/firms/runs.py`).
+
+### Qué focos se incluyen
+
+- **Área:** las detecciones a menos de `FIRMS_RUN_BUFFER_KM` (25 km por defecto) de alguna trayectoria. La distancia se mide sobre el elipsoide (`ST_DWithin` y `ST_Distance` sobre `geography`) y va en el campo `dist_km`.
+  - Es el mismo criterio de las estaciones SISAIRE (sección 16): un criterio espacial de selección, no una atribución causal. `LEAME.txt` lo dice de forma explícita.
+- **Periodo:** las horas que cubre la corrida, las mismas de la tabla de mediciones (`run_window`). Cada foco es el paso de un satélite, y VIIRS y MODIS pasan unas pocas veces al día. Por eso un periodo sin detecciones no significa que no hubo fuego; `LEAME.txt` también lo aclara.
+- **Satélites:** los de `FIRMS_DEFAULT_SOURCES` (S-NPP, NOAA-20 y MODIS).
+
+### Procesamiento estándar (SP) o casi tiempo real (NRT)
+
+- FIRMS publica cada satélite en dos versiones:
+  - NRT: los últimos meses.
+  - SP: el histórico ya reprocesado.
+- Los rangos no se superponen. La consulta del 10 de noviembre de 2026 dio, por ejemplo:
+  - VIIRS S-NPP: SP hasta el 31/07/2026 y NRT desde el 01/08/2026.
+  - MODIS: SP hasta el 31/08/2026 y NRT desde el 01/09/2026.
+- Air Tracker consulta esas fechas en `/api/data_availability/csv/{MAP_KEY}/ALL` (en caché 6 horas y registrada en `ApiLog`). Para cada satélite usa SP en los días que ya publicó y NRT después.
+- Nunca se combinan las dos versiones del mismo satélite en un día: la misma detección aparecería dos veces.
+- Así, una corrida de febrero de 2025 trae focos SP y una de la semana pasada trae focos NRT, sin que el usuario elija la fuente.
+
+### Descarga y caché
+
+- Se consulta el rectángulo de las trayectorias, ampliado en `FIRMS_RUN_BUFFER_KM`, con la misma función y la misma caché por bloques del mapa (`ensure_hotspots`). Después se filtra por distancia en PostGIS.
+- La descarga ocurre al pedir el archivo; para una corrida de 48 horas son 3 a 6 llamadas en paralelo. El límite de FIRMS es de unas 5.000 llamadas cada 10 minutos.
+- La huella del archivo (`content_signature`) incluye los focos. Si FIRMS falla o llegan detecciones nuevas, el archivo se vuelve a generar en la siguiente descarga.
+- Si FIRMS no responde o falta `FIRMS_MAP_KEY`, el archivo se genera igual, con el estado en `LEAME.txt`, en la carpeta del KMZ y en los metadatos del GeoJSON (`focos_estado`).
+- Hay un máximo de `FIRMS_MAX_FEATURES` focos; si se llega a él, el estado lo indica.
+
+### En el mapa
+
+- Al abrir una corrida completada, la capa "Focos cercanos a la corrida" muestra los mismos focos del archivo (`GET /api/runs/{id}/hotspots/`). Se dibujan más grandes y con borde oscuro, y la ventana de cada uno trae la distancia a la trayectoria.
+- El panel de estado indica cuántos son y de qué fuentes. La capa general de focos sigue con su propio filtro de fechas y fuentes.
+- Al abrir la corrida, ese filtro pasa solo a las fechas de la corrida y a las fuentes que usó (SP o NRT); al cerrarla vuelve a los focos actuales (sección 15). Antes había un botón "Ver focos del periodo" que cambiaba solo las fechas: en una corrida antigua seguía pidiendo NRT y no mostraba nada.
+- Se encontró en la prueba de la corrida #9 (Bogotá, 20/02/2025): el archivo traía bien los 24 focos SP, pero el mapa mostraba los del día.
+
+### Campos
+
+`corrida`, `id_foco`, `fuente`, `satelite`, `instrum`, `fecha_utc`, `fecha_loc`, `confianza`, `brillo_k`, `frp_mw`, `dia_noche`, `lat`, `lon` y `dist_km`. La descripción de cada uno va en `LEAME.txt`, con la cita de FIRMS que piden sus condiciones de uso.

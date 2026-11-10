@@ -9,6 +9,8 @@ from django.core.cache import cache
 def _locmem_cache(settings):
     """Las pruebas usan una caché en memoria vacía en lugar de Redis."""
     settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    # Sin MAP_KEY real: ninguna prueba debe llamar a FIRMS (las que lo necesitan la definen).
+    settings.FIRMS_MAP_KEY = ""
     cache.clear()
     yield
     cache.clear()

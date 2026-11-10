@@ -201,6 +201,9 @@ FIRMS_MAX_FEATURES = env_int("FIRMS_MAX_FEATURES", 20000)
 FIRMS_RECENT_CACHE_SECONDS = env_int("FIRMS_RECENT_CACHE_SECONDS", 900)
 FIRMS_PAST_CACHE_SECONDS = env_int("FIRMS_PAST_CACHE_SECONDS", 86400)
 FIRMS_TIMEOUT_SECONDS = env_int("FIRMS_TIMEOUT_SECONDS", 60)
+# Focos que se exportan con cada corrida: a menos de esta distancia (km) de alguna
+# trayectoria, en las horas de la corrida. Criterio espacial, no causal.
+FIRMS_RUN_BUFFER_KM = env_float("FIRMS_RUN_BUFFER_KM", 25.0)
 
 # --- SISAIRE (IDEAM) -----------------------------------------------------------
 
