@@ -24,7 +24,7 @@ import { useRunTracking } from './hooks/useRunTracking'
 import { useStations } from './hooks/useStations'
 import type { Bounds, LatLng } from './utils/geo'
 import { shiftDate, todayUtc, utcDateOf } from './utils/time'
-import type { NodeRef } from './utils/trajectory'
+import { NO_FILTER, type NodeRef, type TrajectoryFilter } from './utils/trajectory'
 
 interface Selection {
   run: Run
@@ -59,6 +59,11 @@ function App() {
   const [nodeSelection, setNodeSelection] = useState<{ runId: number; node: NodeRef } | null>(
     null,
   )
+  // Filtros de la corrida abierta; al abrir otra corrida vuelven a empezar.
+  const [filterState, setFilterState] = useState<{
+    runId: number
+    filter: TrajectoryFilter
+  } | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -119,6 +124,15 @@ function App() {
   const handleSelectNode = useCallback(
     (node: NodeRef) => {
       if (loadedRunId !== null) setNodeSelection({ runId: loadedRunId, node })
+    },
+    [loadedRunId],
+  )
+
+  const trajectoryFilter =
+    filterState?.runId === loadedRunId ? filterState.filter : NO_FILTER
+  const handleFilterChange = useCallback(
+    (filter: TrajectoryFilter) => {
+      if (loadedRunId !== null) setFilterState({ runId: loadedRunId, filter })
     },
     [loadedRunId],
   )
@@ -215,6 +229,7 @@ function App() {
               error={history.error}
               selectedId={currentRun?.id ?? null}
               onSelect={handleOpen}
+              maxExportRuns={config?.exports.max_runs ?? 20}
             />
           </section>
 
@@ -256,6 +271,7 @@ function App() {
               trajectoryHeights={trajectoryHeights}
               selectedNode={selectedNode}
               onSelectNode={handleSelectNode}
+              trajectoryFilter={trajectoryFilter}
               fitRequest={fitRequest}
               focus={focus}
               layoutKey={attributesOpen ? 'attr-open' : 'attr-closed'}
@@ -276,6 +292,8 @@ function App() {
             stations={runStations}
             selectedNode={selectedNode}
             onSelectNode={handleSelectNode}
+            filter={trajectoryFilter}
+            onFilterChange={handleFilterChange}
             actions={
               currentRun?.status === 'completed' && (
                 <ExportLinks

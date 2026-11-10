@@ -4,7 +4,7 @@ import pytest
 
 from apps.boundaries.tests.helpers import make_division
 from apps.hysplit.services import request_run, store_results
-from apps.hysplit.summary import run_summary
+from apps.hysplit.summary import node_divisions, run_summary
 from apps.hysplit.tdump import Tdump, TdumpPoint, TdumpTrajectory
 from apps.hysplit.tests.helpers import make_params, run_to_completion
 
@@ -92,3 +92,34 @@ def test_trajectories_endpoint_includes_summary(client, mock_mode, enqueued):
     summary = body["metadata"]["summary"]
     assert len(summary["trajectories"]) == 2
     assert all(t["distance_km"] > 0 for t in summary["trajectories"])
+
+
+def test_each_node_reports_its_municipality_and_department(
+    client, mock_mode, enqueued, equator_divisions
+):
+    run = make_run(mock_mode, enqueued)
+    # -74 en Leticia, -73 entre municipios (sin municipio), -72 en Mitú.
+    store_line(run, [-74.0, -73.0, -72.0], [500.0, 600.0, 700.0])
+    run.status = run.Status.COMPLETED
+    run.save(update_fields=["status"])
+
+    divisions = node_divisions(run)
+    body = client.get(f"/api/runs/{run.pk}/trajectories/").json()
+
+    assert sorted(d["municipality"] for d in divisions.values()) == ["LETICIA", "MITÚ"]
+    nodes = [f["properties"] for f in body["features"] if f["properties"]["kind"] == "node"]
+    by_sequence = {n["sequence"]: n for n in nodes}
+    assert (by_sequence[0]["municipality"], by_sequence[0]["department"]) == (
+        "LETICIA",
+        "AMAZONAS",
+    )
+    assert by_sequence[0]["department_code"] == "91"
+    assert by_sequence[1]["municipality"] is None
+    assert by_sequence[2]["department"] == "VAUPÉS"
+
+
+def test_node_divisions_is_empty_without_boundaries(mock_mode, enqueued):
+    run = make_run(mock_mode, enqueued)
+    store_line(run, [-74.0, -73.0], [500.0, 600.0])
+
+    assert node_divisions(run) == {}

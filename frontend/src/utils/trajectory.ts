@@ -14,6 +14,9 @@ export interface TrajectoryNode extends NodeRef {
   pressure_hpa: number | null
   lat: number
   lon: number
+  municipality: string | null
+  department: string | null
+  department_code: string | null
 }
 
 export function sameNode(a: NodeRef | null, b: NodeRef | null): boolean {
@@ -40,6 +43,9 @@ export function nodesByHeight(data: TrajectoryCollection): Map<number, Trajector
       pressure_hpa: p.pressure_hpa,
       lat,
       lon,
+      municipality: p.municipality ?? null,
+      department: p.department ?? null,
+      department_code: p.department_code ?? null,
     }
     const list = result.get(p.height_m)
     if (list) list.push(node)
@@ -91,4 +97,47 @@ export function trajectoryArrows(chronological: TrajectoryNode[], target = 8): A
     arrows.push({ lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2, bearing: screenBearing(a, b) })
   }
   return arrows
+}
+
+/** Filtros de una corrida: se aplican al mapa, al perfil vertical y a la tabla de puntos. */
+export interface TrajectoryFilter {
+  /** Alturas ocultas (trayectorias que no se muestran). */
+  hiddenHeights: number[]
+  /** Código DANE del departamento donde deben estar los nodos. */
+  department: string | null
+  /** Rango de horas desde el inicio (incluye los extremos). */
+  fromHour: number | null
+  toHour: number | null
+}
+
+export const NO_FILTER: TrajectoryFilter = {
+  hiddenHeights: [],
+  department: null,
+  fromHour: null,
+  toHour: null,
+}
+
+/** Hay un filtro que deja solo una parte de los nodos de las trayectorias visibles. */
+export function filtersNodes(filter: TrajectoryFilter): boolean {
+  return filter.department !== null || filter.fromHour !== null || filter.toHour !== null
+}
+
+export function isFilterActive(filter: TrajectoryFilter): boolean {
+  return filter.hiddenHeights.length > 0 || filtersNodes(filter)
+}
+
+export function heightVisible(filter: TrajectoryFilter, height: number): boolean {
+  return !filter.hiddenHeights.includes(height)
+}
+
+export function nodeMatches(
+  filter: TrajectoryFilter,
+  node: { height_m: number; age_hours: number; department_code: string | null },
+): boolean {
+  return (
+    heightVisible(filter, node.height_m) &&
+    (filter.department === null || node.department_code === filter.department) &&
+    (filter.fromHour === null || node.age_hours >= filter.fromHour) &&
+    (filter.toHour === null || node.age_hours <= filter.toHour)
+  )
 }

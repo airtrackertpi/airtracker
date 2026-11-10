@@ -11,9 +11,19 @@ import { FORECAST_NOTICE, trajectoryColor, trajectoryDash } from '../config'
 import { HELP } from '../help'
 import { formatCoordinates, formatNumber } from '../utils/popup'
 import { formatColombia, formatUtc } from '../utils/time'
-import { nodesByHeight, sameNode, type NodeRef } from '../utils/trajectory'
+import {
+  filtersNodes,
+  heightVisible,
+  nodeMatches,
+  nodesByHeight,
+  sameNode,
+  type NodeRef,
+  type TrajectoryFilter,
+  type TrajectoryNode,
+} from '../utils/trajectory'
 import { InfoTip } from './InfoTip'
 import { NearbyStations } from './NearbyStations'
+import { TrajectoryFilters } from './TrajectoryFilters'
 import { VerticalProfile } from './VerticalProfile'
 
 interface AttributePanelProps {
@@ -28,6 +38,9 @@ interface AttributePanelProps {
   /** Nodo elegido en el mapa, el perfil vertical o la tabla de puntos. */
   selectedNode: NodeRef | null
   onSelectNode: (node: NodeRef) => void
+  /** Filtros de la corrida (mapa, perfil y tabla de puntos). */
+  filter: TrajectoryFilter
+  onFilterChange: (filter: TrajectoryFilter) => void
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -170,11 +183,13 @@ function PointsTable({
   heights,
   selectedNode,
   onSelectNode,
+  filter,
 }: {
   trajectories: TrajectoryCollection
   heights: number[]
   selectedNode: NodeRef | null
   onSelectNode: (node: NodeRef) => void
+  filter: TrajectoryFilter
 }) {
   const [selected, setSelected] = useState(heights[0])
   // Al elegir un nodo en el mapa o en el perfil, la tabla pasa a su trayectoria.
@@ -183,7 +198,8 @@ function PointsTable({
     setLastNode(selectedNode)
     if (selectedNode) setSelected(selectedNode.height_m)
   }
-  const height = heights.includes(selected) ? selected : heights[0]
+  const visibleHeights = heights.filter((h) => heightVisible(filter, h))
+  const height = visibleHeights.includes(selected) ? selected : visibleHeights[0]
   const scroller = useRef<HTMLDivElement>(null)
   const selectedRow = useRef<HTMLTableRowElement>(null)
   // Desplaza solo la tabla (no el panel) para que la fila elegida quede a la vista.
@@ -198,15 +214,18 @@ function PointsTable({
     }
   }, [selectedNode])
   const summary = trajectories.metadata.summary.trajectories.find((t) => t.height_m === height)
-  const nodes = trajectories.features.filter(
+  const allNodes = trajectories.features.filter(
     (feature) =>
       feature.properties.kind === 'node' && feature.properties.height_m === height,
+  )
+  const nodes = allNodes.filter((feature) =>
+    nodeMatches(filter, feature.properties as TrajectoryNodeProperties),
   )
 
   return (
     <>
       <div className="height-chips" role="radiogroup" aria-label="Altura de la trayectoria">
-        {heights.map((h) => (
+        {visibleHeights.map((h) => (
           <button
             key={h}
             type="button"
@@ -228,6 +247,12 @@ function PointsTable({
           <strong>Municipios atravesados:</strong> {divisionList(summary.municipalities)}
         </p>
       )}
+      {nodes.length < allNodes.length && (
+        <p className="hint">
+          Con los filtros se muestran {nodes.length} de {allNodes.length} nodos de esta
+          trayectoria.
+        </p>
+      )}
       <div className="points-scroll" ref={scroller}>
         <table className="attr-grid">
           <thead>
@@ -237,6 +262,7 @@ function PointsTable({
               <th scope="col">Hora Colombia</th>
               <th scope="col">Latitud</th>
               <th scope="col">Longitud</th>
+              <th scope="col">Municipio</th>
               <th scope="col">Altitud (m s. t.)</th>
               <th scope="col">Presión (hPa)</th>
             </tr>
@@ -269,6 +295,17 @@ function PointsTable({
                   <td>{formatColombia(p.timestamp).replace(' hora Colombia', '')}</td>
                   <td>{lat.toFixed(4)}</td>
                   <td>{lon.toFixed(4)}</td>
+                  <td>
+                    {p.municipality ? (
+                      <>
+                        {p.municipality}
+                        <br />
+                        <small>{p.department}</small>
+                      </>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td>{Math.round(p.altitude_m).toLocaleString('es-CO')}</td>
                   <td>{formatNumber(p.pressure_hpa, 1)}</td>
                 </tr>
@@ -282,28 +319,34 @@ function PointsTable({
 }
 
 function Profile({
-  trajectories,
+  nodes,
   heights,
   selectedNode,
   onSelectNode,
+  filter,
 }: {
-  trajectories: TrajectoryCollection
+  nodes: Map<number, TrajectoryNode[]>
   heights: number[]
   selectedNode: NodeRef | null
   onSelectNode: (node: NodeRef) => void
+  filter: TrajectoryFilter
 }) {
-  const series = useMemo(() => {
-    const nodes = nodesByHeight(trajectories)
-    return heights
-      .filter((h) => nodes.has(h))
-      .map((h) => ({
-        height_m: h,
-        color: trajectoryColor(heights, h),
-        dash: trajectoryDash(heights, h),
-        nodes: nodes.get(h) ?? [],
-      }))
-  }, [trajectories, heights])
-  return <VerticalProfile series={series} selected={selectedNode} onSelect={onSelectNode} />
+  const series = heights
+    .filter((h) => nodes.has(h) && heightVisible(filter, h))
+    .map((h) => ({
+      height_m: h,
+      color: trajectoryColor(heights, h),
+      dash: trajectoryDash(heights, h),
+      nodes: nodes.get(h) ?? [],
+    }))
+  return (
+    <VerticalProfile
+      series={series}
+      selected={selectedNode}
+      onSelect={onSelectNode}
+      highlight={filtersNodes(filter) ? (node) => nodeMatches(filter, node) : undefined}
+    />
+  )
 }
 
 export function AttributePanel({
@@ -315,9 +358,15 @@ export function AttributePanel({
   stations,
   selectedNode,
   onSelectNode,
+  filter,
+  onFilterChange,
 }: AttributePanelProps) {
   const ready = run !== null && trajectories !== null && trajectories.metadata.run_id === run.id
   const heights = run ? [...run.heights_m].sort((a, b) => a - b) : []
+  const nodes = useMemo(
+    () => (trajectories ? nodesByHeight(trajectories) : new Map<number, TrajectoryNode[]>()),
+    [trajectories],
+  )
   const badge = ready
     ? `Corrida #${run.id} · ${trajectories.metadata.summary.trajectories
         .map((t) => km(t.distance_km))
@@ -359,13 +408,24 @@ export function AttributePanel({
                 </div>
               </div>
               <h3>
+                Filtros <InfoTip label="filtros">{HELP.filters}</InfoTip>
+              </h3>
+              <TrajectoryFilters
+                heights={heights}
+                nodes={nodes}
+                boundariesLoaded={trajectories.metadata.summary.boundaries_loaded}
+                filter={filter}
+                onChange={onFilterChange}
+              />
+              <h3>
                 Perfil vertical <InfoTip label="perfil vertical">{HELP.profile}</InfoTip>
               </h3>
               <Profile
-                trajectories={trajectories}
+                nodes={nodes}
                 heights={heights}
                 selectedNode={selectedNode}
                 onSelectNode={onSelectNode}
+                filter={filter}
               />
               <h3>
                 Puntos de la trayectoria{' '}
@@ -377,6 +437,7 @@ export function AttributePanel({
                 heights={heights}
                 selectedNode={selectedNode}
                 onSelectNode={onSelectNode}
+                filter={filter}
               />
               <h3>
                 Estaciones SISAIRE cercanas{' '}

@@ -15,6 +15,8 @@ interface VerticalProfileProps {
   series: ProfileSeries[]
   selected: NodeRef | null
   onSelect: (node: NodeRef) => void
+  /** Si se indica, los nodos que cumplen el filtro se marcan con un punto. */
+  highlight?: (node: TrajectoryNode) => boolean
 }
 
 const HEIGHT = 230
@@ -63,7 +65,7 @@ function spreadLabels(ys: number[], top: number, bottom: number): number[] {
   return result
 }
 
-export function VerticalProfile({ series, selected, onSelect }: VerticalProfileProps) {
+export function VerticalProfile({ series, selected, onSelect, highlight }: VerticalProfileProps) {
   const [containerRef, width] = useWidth<HTMLDivElement>()
   const [hoverAge, setHoverAge] = useState<number | null>(null)
 
@@ -232,6 +234,20 @@ export function VerticalProfile({ series, selected, onSelect }: VerticalProfileP
               </text>
             </g>
           ))}
+
+          {highlight &&
+            series.flatMap((s) =>
+              s.nodes.filter(highlight).map((n) => (
+                <circle
+                  key={`f${s.height_m}-${n.sequence}`}
+                  className="profile-match"
+                  cx={x(n.age_hours)}
+                  cy={y(n.altitude_m)}
+                  r={3}
+                  fill={s.color}
+                />
+              )),
+            )}
 
           {hoverAge !== null && (
             <line

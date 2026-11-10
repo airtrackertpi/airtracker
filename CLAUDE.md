@@ -118,7 +118,8 @@ Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, fron
 - Límites del MGN 2021 del DANE en PostGIS (comando `load_dane_boundaries`; los shapefiles van en `data/`, fuera de git).
 - Panel inferior de atributos (entrada, salida por altura con divisiones atravesadas, nodos), íconos de ayuda "?" (`frontend/src/help.ts`).
 - Flechas de dirección en las trayectorias, perfil vertical ligado al mapa y a la tabla de nodos, y marca de pronóstico (GFS) en la interfaz y las exportaciones (docs/decisiones-tecnicas.md, sección 17).
-- Exportación a Shapefile, KMZ y GeoJSON (`/api/runs/{id}/export/...`).
+- Exportación a Shapefile, KMZ y GeoJSON (`/api/runs/{id}/export/...`), también de varias corridas en un archivo (`/api/runs/export/{formato}/?ids=...`), con nombre legible y municipio por nodo.
+- Coordenadas en grados decimales o en grados, minutos y segundos, y filtros por trayectoria, departamento y horas (docs/decisiones-tecnicas.md, sección 18).
 
 Quedan para después: credenciales y cliente real de HYSPLIT, exportación .tif (requiere corridas de dispersión), autenticación y despliegue en el servidor del IDEAM (plantilla HTTPS en `nginx/production.conf`).
 
@@ -137,6 +138,7 @@ Quedan para después: credenciales y cliente real de HYSPLIT, exportación .tif 
 - Mecanismo de autenticación (si lo habrá) y política de acceso (intranet o público).
 - Almacenamiento de archivos (disco local o MinIO) y requisitos del servidor (Docker, dominio, SSL, salida a internet hacia NOAA, NASA y el portal SISAIRE).
 - Si la dispersión (necesaria para el .tif) entra en la primera fase.
+- Límite de cuota para corridas en lote: serie cada N horas y carga de coordenadas desde TXT, CSV o Excel (pedidas en la reunión del 22 de septiembre de 2026). No se implementan hasta acordarlo.
 - Si al elegir un municipio el origen debe ser el centroide (actual) o el casco urbano (capa `MGN_URB_AREA_CENSAL`); ver docs/decisiones-tecnicas.md, sección 12.
 
 ## Documentación de referencia

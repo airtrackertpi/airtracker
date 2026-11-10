@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { placeLabel, type OriginPlace } from '../hooks/useOriginPlace'
-import { parseCoordinate, precisionKm, type LatLng } from '../utils/geo'
+import { formatDms, parseCoordinate, precisionKm, type LatLng } from '../utils/geo'
 import { formatCoordinates } from '../utils/popup'
 import { HELP } from '../help'
 import { InfoTip } from './InfoTip'
@@ -11,7 +11,7 @@ type Tab = 'click' | 'municipality' | 'coordinates'
 const TABS: { id: Tab; label: string }[] = [
   { id: 'click', label: 'Clic en mapa' },
   { id: 'municipality', label: 'Municipio' },
-  { id: 'coordinates', label: 'Lat / Lon' },
+  { id: 'coordinates', label: 'Coordenadas' },
 ]
 
 interface CoordinateFormProps {
@@ -24,16 +24,21 @@ function CoordinateForm({ initial, onSubmit }: CoordinateFormProps) {
   const [lngText, setLngText] = useState(initial ? initial.lng.toFixed(5) : '')
   const [error, setError] = useState<string | null>(null)
 
+  const lat = parseCoordinate(latText, 'lat')
+  const lng = parseCoordinate(lngText, 'lng')
+
   function submit(event: FormEvent) {
     event.preventDefault()
-    const lat = parseCoordinate(latText)
-    const lng = parseCoordinate(lngText)
-    if (lat === null || lng === null) {
-      setError('Escriba la latitud y la longitud en grados decimales (por ejemplo, 4,61 y -74,08).')
-    } else if (lat < -90 || lat > 90) {
-      setError('La latitud debe estar entre -90 y 90.')
-    } else if (lng < -180 || lng > 180) {
-      setError('La longitud debe estar entre -180 y 180.')
+    if (lat === null) {
+      setError(
+        'La latitud no es válida: use grados decimales (4,61) o grados, minutos y segundos ' +
+          `(4°36'35" N), entre -90 y 90. El hemisferio de la latitud es N o S.`,
+      )
+    } else if (lng === null) {
+      setError(
+        'La longitud no es válida: use grados decimales (-74,08) o grados, minutos y segundos ' +
+          `(74°4'54" O), entre -180 y 180. El hemisferio de la longitud es E, O o W.`,
+      )
     } else {
       setError(null)
       onSubmit({ lat, lng })
@@ -46,19 +51,19 @@ function CoordinateForm({ initial, onSubmit }: CoordinateFormProps) {
         <label>
           Latitud
           <input
-            inputMode="decimal"
             value={latText}
             onChange={(e) => setLatText(e.target.value)}
-            placeholder="4,61"
+            placeholder={"4,61 o 4°36'35\" N"}
+            spellCheck={false}
           />
         </label>
         <label>
           Longitud
           <input
-            inputMode="decimal"
             value={lngText}
             onChange={(e) => setLngText(e.target.value)}
-            placeholder="-74,08"
+            placeholder={"-74,08 o 74°4'54\" O"}
+            spellCheck={false}
           />
         </label>
         <button type="submit" className="button-secondary">
@@ -70,7 +75,16 @@ function CoordinateForm({ initial, onSubmit }: CoordinateFormProps) {
           {error}
         </p>
       )}
-      <p className="hint">Grados decimales en WGS 84; acepta coma o punto decimal.</p>
+      {lat !== null && lng !== null && (latText.trim() !== '' || lngText.trim() !== '') && (
+        <p className="hint" aria-live="polite">
+          Se interpreta como {formatCoordinates(lat, lng)} · {formatDms(lat, 'lat')},{' '}
+          {formatDms(lng, 'lng')}
+        </p>
+      )}
+      <p className="hint">
+        WGS 84. Grados decimales (4,61 y -74,08) o grados, minutos y segundos (4°36'35" N y
+        74°4'54" O; también 4 36 35 N). Acepta coma o punto decimal; O o W para el oeste.
+      </p>
     </form>
   )
 }
@@ -163,6 +177,9 @@ export function OriginPanel({
           <>
             <strong>{placeLabel(place)}</strong>
             <span className="hint">{formatCoordinates(origin.lat, origin.lng)}</span>
+            <span className="hint">
+              {formatDms(origin.lat, 'lat')}, {formatDms(origin.lng, 'lng')}
+            </span>
           </>
         ) : (
           <strong>Sin definir</strong>

@@ -259,10 +259,12 @@ def test_shapefile_includes_stations_and_measurement_table(client, measured_run,
 
     assert {"estaciones.shp", "estaciones.dbf", "mediciones.dbf", "mediciones.csv"} <= names
     rows = archive.read("mediciones.csv").decode("utf-8").splitlines()
-    assert rows[0] == "corrida,codigo,contamin,ini_utc,fin_utc,ini_local,valor,unidad,fuente"
+    assert rows[0] == (
+        "corrida,id_est,codigo,contamin,ini_utc,fin_utc,ini_local,valor,unidad,fuente"
+    )
     assert len(rows) == 26
     assert rows[1].startswith(
-        f"{measured_run.pk},8219,PM2.5,2025-02-09T18:00:00Z,2025-02-09T18:59:00Z,"
+        f"{measured_run.pk},{measured_run.pk}-8219,8219,PM2.5,2025-02-09T18:00:00Z,2025-02-09T18:59:00Z,"
         "2025-02-09T13:00:00-05:00,10.0,µg/m³,datos.gov.co"
     )
     readme = archive.read("LEAME.txt").decode("utf-8")
@@ -305,3 +307,17 @@ def test_export_is_regenerated_when_measurements_change(client, measured_run):
 
     assert {row["valor"] for row in first["mediciones"]} == {10.0}
     assert {row["valor"] for row in second["mediciones"]} == {99.0}
+
+
+def test_combined_export_keeps_stations_per_run(client, measured_run, mock_mode, enqueued):
+    other = request_run(make_params(direction="forward")).run
+    run_to_completion(other.pk)
+
+    response = client.get(f"/api/runs/export/geojson/?ids={measured_run.pk},{other.pk}")
+
+    collection = json.loads(response.content)
+    stations = [f["properties"] for f in collection["features"] if "codigo" in f["properties"]]
+    ids = {s["id_est"] for s in stations}
+    assert f"{measured_run.pk}-8219" in ids
+    rows = collection["mediciones"]
+    assert rows and {row["id_est"] for row in rows} <= ids

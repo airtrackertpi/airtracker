@@ -23,6 +23,7 @@ export interface AppConfig {
   }
   sisaire: { mode: string }
   boundaries: { loaded: boolean }
+  exports: { max_runs: number }
 }
 
 /** Municipio del DANE con su centroide (o un punto interior). */
@@ -192,6 +193,10 @@ export interface TrajectoryNodeProperties {
   age_hours: number
   altitude_m: number
   pressure_hpa: number | null
+  /** Municipio y departamento (DANE) del nodo; null fuera de Colombia o sin límites cargados. */
+  municipality: string | null
+  department: string | null
+  department_code: string | null
 }
 
 export interface DivisionRef {

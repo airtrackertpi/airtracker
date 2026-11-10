@@ -12,7 +12,7 @@ from django.db import connection
 from apps.boundaries.models import AdminDivision
 from apps.boundaries.services import boundaries_loaded, division_payload, municipality_at
 from apps.core import geojson
-from apps.hysplit.models import Run, Trajectory
+from apps.hysplit.models import Run, Trajectory, TrajectoryPoint
 
 # Divisiones que cruza la línea, ordenadas por la posición (0 a 1 a lo largo de
 # la trayectoria, desde el origen) del punto de cruce más cercano al origen.
@@ -27,6 +27,37 @@ CROSSED_DIVISIONS_SQL = f"""
         ST_ClosestPoint(ST_Intersection(t.path, d.geometry), ST_StartPoint(t.path))
     ), d.dane_code
 """
+
+
+# Municipio (y su departamento) que contiene cada nodo de la corrida. Un nodo sobre
+# un límite toca dos municipios: se toma el de código menor, para que sea estable.
+NODE_DIVISIONS_SQL = f"""
+    SELECT DISTINCT ON (p.id) p.id, m.dane_code, m.name, dep.dane_code, dep.name
+    FROM {TrajectoryPoint._meta.db_table} p
+    JOIN {Trajectory._meta.db_table} t ON t.id = p.trajectory_id
+    JOIN {AdminDivision._meta.db_table} m
+        ON m.level = %s AND ST_Intersects(m.geometry, p.location)
+    LEFT JOIN {AdminDivision._meta.db_table} dep ON dep.id = m.parent_id
+    WHERE t.run_id = %s
+    ORDER BY p.id, m.dane_code
+"""
+
+
+def node_divisions(run: Run) -> dict[int, dict[str, str | None]]:
+    """Municipio y departamento de cada nodo (por id del punto); fuera de Colombia no aparece."""
+    if not boundaries_loaded():
+        return {}
+    result: dict[int, dict[str, str | None]] = {}
+    with connection.cursor() as cursor:
+        cursor.execute(NODE_DIVISIONS_SQL, [AdminDivision.Level.MUNICIPALITY, run.pk])
+        for point_id, code, name, department_code, department in cursor.fetchall():
+            result[point_id] = {
+                "municipality_code": code,
+                "municipality": name,
+                "department_code": department_code,
+                "department": department,
+            }
+    return result
 
 
 def _crossed_divisions(trajectory_id: int) -> tuple[list[dict], list[dict]]:

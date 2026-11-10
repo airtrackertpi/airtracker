@@ -6,7 +6,7 @@
 export const HELP = {
   origin:
     'Punto donde empieza el cálculo: la masa de aire llega a él (backward) o sale de él ' +
-    '(forward). Coordenadas en grados decimales, WGS 84.',
+    '(forward). Coordenadas en WGS 84, en grados decimales o en grados, minutos y segundos.',
   municipality:
     'Busca en los límites oficiales del DANE (Marco Geoestadístico Nacional 2021). Al elegir ' +
     'un municipio, el origen se ubica en su centroide; si el centroide cae fuera del ' +
@@ -70,6 +70,11 @@ export const HELP = {
     'aquí, en el mapa o en la tabla de puntos, se resalta en los tres. Sirve para ver si la masa ' +
     'de aire va cerca de la superficie, donde la miden las estaciones, o en altura. El gráfico ' +
     'muestra los valores de HYSPLIT; no juzga si una estación registrará cambios.',
+  filters:
+    'Muestran solo una parte de la corrida en el mapa, el perfil vertical y la tabla de ' +
+    'puntos: las trayectorias elegidas, los nodos que están en un departamento (según los ' +
+    'límites del DANE) o los de un rango de horas desde el inicio. Las exportaciones incluyen ' +
+    'siempre la corrida completa.',
   arrows:
     'Las flechas indican el sentido en que avanza el aire con el tiempo. En una ' +
     'retrotrayectoria apuntan hacia el origen; en una trayectoria hacia adelante, se alejan de él.',

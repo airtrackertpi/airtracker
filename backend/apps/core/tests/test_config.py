@@ -18,3 +18,4 @@ def test_config_exposes_modes_options_and_limits(client, settings):
     assert "VIIRS_SNPP_NRT" in body["firms"]["sources"]
     assert body["sisaire"]["mode"] == "fixture"
     assert body["boundaries"] == {"loaded": False}
+    assert body["exports"] == {"max_runs": 20}

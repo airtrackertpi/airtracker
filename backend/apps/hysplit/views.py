@@ -11,7 +11,7 @@ from apps.hysplit.params import meteorology_kind
 from apps.hysplit.quota import get_quota_status
 from apps.hysplit.serializers import RunCreateSerializer, RunSerializer
 from apps.hysplit.services import QuotaExceededError, request_run
-from apps.hysplit.summary import run_summary
+from apps.hysplit.summary import node_divisions, run_summary
 from apps.hysplit.throttles import RunCreateRateThrottle
 
 
@@ -64,6 +64,7 @@ class RunTrajectoriesView(APIView):
             )
 
         features = []
+        divisions = node_divisions(run)
         for trajectory in run.trajectories.prefetch_related("points"):
             features.append(
                 geojson.feature(
@@ -85,6 +86,10 @@ class RunTrajectoriesView(APIView):
                         "pressure_hpa": (
                             round(node.pressure_hpa, 1) if node.pressure_hpa is not None else None
                         ),
+                        # Municipio y departamento del nodo (None fuera de Colombia).
+                        "municipality": divisions.get(node.pk, {}).get("municipality"),
+                        "department": divisions.get(node.pk, {}).get("department"),
+                        "department_code": divisions.get(node.pk, {}).get("department_code"),
                     },
                     feature_id=f"node-{node.pk}",
                 )

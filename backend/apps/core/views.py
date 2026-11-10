@@ -56,6 +56,7 @@ class ConfigView(APIView):
                 },
                 "sisaire": {"mode": settings.SISAIRE_MODE},
                 "boundaries": {"loaded": boundaries_loaded()},
+                "exports": {"max_runs": settings.EXPORT_MAX_RUNS},
             }
         )
 

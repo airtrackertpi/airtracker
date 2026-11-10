@@ -14,7 +14,7 @@ from django.utils import timezone
 from apps.core import geojson
 from apps.hysplit.models import Run
 from apps.hysplit.params import METEOROLOGY_FORECAST, meteorology_kind
-from apps.hysplit.summary import run_summary
+from apps.hysplit.summary import node_divisions, run_summary
 from apps.sisaire.measurements.base import COLOMBIA_TZ
 from apps.sisaire.measurements.services import (
     RunMeasurements,
@@ -43,8 +43,15 @@ ARCHIVE_NOTE = (
 METEOROLOGY_LABELS = {METEOROLOGY_FORECAST: "pronostico"}
 
 # Diccionario de campos (se escribe en LEAME.txt).
+ID_TRAY = (
+    "Identificador de la trayectoria: corrida-altura (por ejemplo 8-100). Une la capa "
+    "trayectorias con la capa puntos."
+)
+NAME_FIELD = "Nombre legible: origen, dirección, altura inicial, inicio (UTC) y corrida."
 LINE_FIELDS = {
     "corrida": "Identificador de la corrida en Air Tracker.",
+    "id_tray": ID_TRAY,
+    "nombre": NAME_FIELD,
     "altura_m": "Altura inicial de la trayectoria (m sobre el terreno).",
     "direccion": "forward (hacia adelante) o backward (retrotrayectoria).",
     "dataset": "Datos meteorológicos usados (GDAS1, GFS, GFS0P25).",
@@ -69,7 +76,13 @@ LINE_FIELDS = {
 }
 POINT_FIELDS = {
     "corrida": "Identificador de la corrida en Air Tracker.",
+    "id_tray": ID_TRAY,
+    "nombre": NAME_FIELD,
     "altura_m": "Altura inicial de la trayectoria a la que pertenece el nodo (m).",
+    "direccion": "forward (hacia adelante) o backward (retrotrayectoria).",
+    "inicio_utc": "Fecha y hora de inicio de la corrida en UTC (ISO 8601).",
+    "duracion_h": "Duración simulada de la corrida (horas).",
+    "meteo": "pronostico (GFS) o archivo (GDAS1); ver la capa trayectorias.",
     "secuencia": "Orden del nodo desde el origen (0 = origen).",
     "fecha_utc": "Fecha y hora del nodo en UTC (ISO 8601).",
     "edad_h": "Horas desde el inicio (negativas en retrotrayectorias).",
@@ -77,10 +90,18 @@ POINT_FIELDS = {
     "lon": "Longitud del nodo.",
     "alt_m": "Altitud del nodo (m sobre el terreno).",
     "presion": "Presión en el nodo (hPa).",
+    "municipio": "Municipio (DANE) donde está el nodo; vacío fuera de Colombia.",
+    "depto": "Departamento (DANE) donde está el nodo; vacío fuera de Colombia.",
     "simulada": "SI si la corrida es simulada (no proviene de HYSPLIT).",
 }
+ID_EST = (
+    "Identificador de la estación en la corrida: corrida-código. Une la capa estaciones con "
+    "la tabla mediciones (en una exportación de varias corridas, una estación cercana a dos "
+    "corridas aparece una vez por corrida)."
+)
 STATION_FIELDS = {
     "corrida": "Identificador de la corrida en Air Tracker.",
+    "id_est": ID_EST,
     "codigo": "Código de la estación en SISAIRE (une esta capa con la tabla mediciones).",
     "nombre": "Nombre de la estación.",
     "municipio": "Municipio (DANE).",
@@ -99,6 +120,7 @@ STATION_FIELDS = {
 }
 MEASUREMENT_FIELDS = {
     "corrida": "Identificador de la corrida en Air Tracker.",
+    "id_est": ID_EST,
     "codigo": "Código de la estación (une esta tabla con la capa estaciones).",
     "contamin": "Contaminante (PM10, PM2.5, O3, NO2, SO2, CO).",
     "ini_utc": "Inicio de la hora de medición en UTC (ISO 8601).",
@@ -119,7 +141,10 @@ SOURCE_LABELS = {
 
 @dataclass(frozen=True)
 class ExportData:
-    run: Run
+    """Contenido de un archivo exportado: una corrida o varias combinadas."""
+
+    runs: list[Run]
+    measurement_infos: list[RunMeasurements]
     generated_at: datetime
     lines: list[dict[str, Any]]  # features GeoJSON
     points: list[dict[str, Any]]
@@ -127,7 +152,14 @@ class ExportData:
     source: str
     stations: list[dict[str, Any]]  # features GeoJSON (puntos)
     measurements: list[dict[str, Any]]  # filas de la tabla mediciones
-    measurement_info: RunMeasurements
+
+    @property
+    def combined(self) -> bool:
+        return len(self.runs) > 1
+
+    @property
+    def simulated(self) -> bool:
+        return any(run.simulated for run in self.runs)
 
 
 def _place(division: dict[str, Any] | None) -> str:
@@ -160,6 +192,7 @@ def _stations_and_measurements(
                 geojson.point(station.location.x, station.location.y),
                 {
                     "corrida": run.pk,
+                    "id_est": f"{run.pk}-{station.code}",
                     "codigo": station.code,
                     "nombre": station.name,
                     "municipio": station.municipality,
@@ -178,6 +211,7 @@ def _stations_and_measurements(
         rows.extend(
             {
                 "corrida": run.pk,
+                "id_est": f"{run.pk}-{station.code}",
                 "codigo": station.code,
                 "contamin": measurement.pollutant,
                 "ini_utc": geojson.utc_iso(measurement.start_time),
@@ -192,45 +226,68 @@ def _stations_and_measurements(
     return stations, rows
 
 
-def build_export_data(run: Run, measurement_info: RunMeasurements | None = None) -> ExportData:
-    summary = run_summary(run)
-    generated_at = timezone.now()
-    simulated = "SI" if run.simulated else "NO"
-    source = (
-        "Simulada por Air Tracker (no es un cálculo de HYSPLIT)"
-        if run.simulated
-        else "NOAA Air Resources Laboratory, HYSPLIT (READY Web API)"
+DIRECTION_SHORT = {"forward": "adelante", "backward": "retro"}
+SIMULATED_SOURCE = "Simulada por Air Tracker (no es un cálculo de HYSPLIT)"
+NOAA_SOURCE = "NOAA Air Resources Laboratory, HYSPLIT (READY Web API)"
+
+
+def trajectory_name(run: Run, place: str, height_m: int) -> str:
+    """Nombre legible de una trayectoria, para leyendas y etiquetas en un SIG."""
+    where = place or f"{run.latitude:.2f}, {run.longitude:.2f}"
+    direction = DIRECTION_SHORT.get(run.direction, run.direction)
+    return (
+        f"{where} · {direction} · {height_m} m · {run.start_time:%Y-%m-%d %H} UTC · "
+        f"corrida {run.pk}"
     )
+
+
+@dataclass(frozen=True)
+class _RunPart:
+    lines: list[dict[str, Any]]
+    points: list[dict[str, Any]]
+    stations: list[dict[str, Any]]
+    measurements: list[dict[str, Any]]
+
+
+def _run_part(run: Run, info: RunMeasurements, generated_at: datetime) -> _RunPart:
+    summary = run_summary(run)
+    divisions = node_divisions(run)
+    simulated = "SI" if run.simulated else "NO"
+    source = SIMULATED_SOURCE if run.simulated else NOAA_SOURCE
+    place = _place(summary["origin_municipality"])
     by_height = {item["height_m"]: item for item in summary["trajectories"]}
-    common = {
-        "corrida": run.pk,
-        "direccion": run.direction,
-        "dataset": run.dataset,
-        "meteo": METEOROLOGY_LABELS.get(meteorology_kind(run.dataset), "archivo"),
-        "inicio_utc": geojson.utc_iso(run.start_time),
-        "duracion_h": run.duration_hours,
-        "orig_lat": run.latitude,
-        "orig_lon": run.longitude,
-        "lugar": _place(summary["origin_municipality"]),
-    }
+    meteo = METEOROLOGY_LABELS.get(meteorology_kind(run.dataset), "archivo")
 
     lines: list[dict[str, Any]] = []
     points: list[dict[str, Any]] = []
     for trajectory in run.trajectories.prefetch_related("points").all():
-        info = by_height[trajectory.height_m]
+        height = trajectory.height_m
+        line_info = by_height[height]
+        identity = {
+            "corrida": run.pk,
+            "id_tray": f"{run.pk}-{height}",
+            "nombre": trajectory_name(run, place, height),
+            "altura_m": height,
+            "direccion": run.direction,
+        }
         lines.append(
             geojson.feature(
                 geojson.line_string(trajectory.path.coords),
                 {
-                    "corrida": run.pk,
-                    "altura_m": trajectory.height_m,
-                    **{k: v for k, v in common.items() if k != "corrida"},
-                    "dist_km": info["distance_km"],
-                    "alt_min_m": info["altitude_min_m"],
-                    "alt_max_m": info["altitude_max_m"],
-                    "n_puntos": info["points"],
-                    "deptos": _names(info["departments"]),
-                    "municipios": _names(info["municipalities"]),
+                    **identity,
+                    "dataset": run.dataset,
+                    "meteo": meteo,
+                    "inicio_utc": geojson.utc_iso(run.start_time),
+                    "duracion_h": run.duration_hours,
+                    "orig_lat": run.latitude,
+                    "orig_lon": run.longitude,
+                    "lugar": place,
+                    "dist_km": line_info["distance_km"],
+                    "alt_min_m": line_info["altitude_min_m"],
+                    "alt_max_m": line_info["altitude_max_m"],
+                    "n_puntos": line_info["points"],
+                    "deptos": _names(line_info["departments"]),
+                    "municipios": _names(line_info["municipalities"]),
                     "simulada": simulated,
                     "fuente": source,
                     "generado": geojson.utc_iso(generated_at),
@@ -238,12 +295,15 @@ def build_export_data(run: Run, measurement_info: RunMeasurements | None = None)
             )
         )
         for node in trajectory.points.all():
+            division = divisions.get(node.pk, {})
             points.append(
                 geojson.feature(
                     geojson.point(node.location.x, node.location.y),
                     {
-                        "corrida": run.pk,
-                        "altura_m": trajectory.height_m,
+                        **identity,
+                        "inicio_utc": geojson.utc_iso(run.start_time),
+                        "duracion_h": run.duration_hours,
+                        "meteo": meteo,
                         "secuencia": node.sequence,
                         "fecha_utc": geojson.utc_iso(node.timestamp),
                         "edad_h": node.age_hours,
@@ -253,57 +313,111 @@ def build_export_data(run: Run, measurement_info: RunMeasurements | None = None)
                         "presion": (
                             round(node.pressure_hpa, 1) if node.pressure_hpa is not None else None
                         ),
+                        "municipio": division.get("municipality") or "",
+                        "depto": division.get("department") or "",
                         "simulada": simulated,
                     },
                 )
             )
+    stations, measurements = _stations_and_measurements(run, info)
+    return _RunPart(lines, points, stations, measurements)
 
-    title = (
-        f"Air Tracker · corrida {run.pk} · {run.get_direction_display()} · {run.dataset} · "
-        f"{run.start_time:%Y-%m-%d %H} UTC"
-    )
-    measurement_info = measurement_info or run_measurements(run)
-    stations, measurements = _stations_and_measurements(run, measurement_info)
+
+def _source_text(runs: list[Run]) -> str:
+    kinds = {run.simulated for run in runs}
+    if kinds == {True}:
+        return SIMULATED_SOURCE
+    if kinds == {False}:
+        return NOAA_SOURCE
+    return f"{NOAA_SOURCE}, y corridas simuladas por Air Tracker (ver el campo simulada)"
+
+
+def build_export_data(run: Run, measurement_info: RunMeasurements | None = None) -> ExportData:
+    """Datos para exportar una corrida."""
+    return build_combined_export_data([run], [measurement_info or run_measurements(run)])
+
+
+def build_combined_export_data(
+    runs: list[Run], measurement_infos: list[RunMeasurements] | None = None
+) -> ExportData:
+    """Datos para exportar varias corridas en un solo archivo (o una sola)."""
+    infos = measurement_infos or [run_measurements(run) for run in runs]
+    generated_at = timezone.now()
+    parts = [_run_part(run, info, generated_at) for run, info in zip(runs, infos, strict=True)]
+    if len(runs) == 1:
+        run = runs[0]
+        title = (
+            f"Air Tracker · corrida {run.pk} · {run.get_direction_display()} · {run.dataset} · "
+            f"{run.start_time:%Y-%m-%d %H} UTC"
+        )
+    else:
+        title = f"Air Tracker · {len(runs)} corridas ({', '.join(str(r.pk) for r in runs)})"
     return ExportData(
-        run, generated_at, lines, points, title, source, stations, measurements, measurement_info
+        runs=runs,
+        measurement_infos=infos,
+        generated_at=generated_at,
+        lines=[f for part in parts for f in part.lines],
+        points=[f for part in parts for f in part.points],
+        title=title,
+        source=_source_text(runs),
+        stations=[f for part in parts for f in part.stations],
+        measurements=[row for part in parts for row in part.measurements],
     )
 
 
-def meteorology_note(run: Run) -> str:
+MIXED_METEOROLOGY_NOTE = (
+    "Este archivo combina corridas con meteorología de pronóstico (GFS; campo meteo = "
+    "pronostico: son pronósticos del modelo, no observaciones) y de archivo (GDAS1)."
+)
+
+
+def meteorology_note(data: ExportData) -> str:
     """Aviso de pronóstico o nota de archivo (LEAME, metadatos y descripción del KMZ)."""
-    if meteorology_kind(run.dataset) == METEOROLOGY_FORECAST:
-        return FORECAST_WARNING
-    return ARCHIVE_NOTE
+    kinds = {meteorology_kind(run.dataset) for run in data.runs}
+    if len(kinds) > 1:
+        return MIXED_METEOROLOGY_NOTE
+    return FORECAST_WARNING if kinds == {METEOROLOGY_FORECAST} else ARCHIVE_NOTE
 
 
 def measurements_note(data: ExportData) -> str:
     """Estado de las mediciones al generar el archivo (va en LEAME y en los metadatos)."""
-    info = data.measurement_info
-    if not info.stations:
+    pairs = list(zip(data.runs, data.measurement_infos, strict=True))
+    if not any(info.stations for _, info in pairs):
         return (
             f"No hay estaciones SISAIRE a menos de {settings.SISAIRE_STATION_BUFFER_KM:g} km "
             "de la trayectoria."
         )
-    if info.status.state == "complete":
+    incomplete = [
+        (run, info) for run, info in pairs if info.stations and info.status.state != "complete"
+    ]
+    if not incomplete:
         return "Mediciones completas para el periodo de la corrida al generar el archivo."
+    missing = sum(info.status.missing_days for _, info in incomplete)
+    which = (
+        f" (corridas {', '.join(str(run.pk) for run, _ in incomplete)})" if data.combined else ""
+    )
     return (
-        "MEDICIONES INCOMPLETAS: al generar el archivo aún faltaban "
-        f"{info.status.missing_days} días-estación por descargar. Vuelva a descargar el "
-        "archivo más tarde para obtenerlas."
+        f"MEDICIONES INCOMPLETAS: al generar el archivo aún faltaban {missing} días-estación "
+        f"por descargar{which}. Vuelva a descargar el archivo más tarde para obtenerlas."
     )
 
 
 def readme_text(data: ExportData) -> str:
-    run = data.run
     lines = [
         data.title,
         "=" * len(data.title),
         "",
     ]
-    if run.simulated:
+    if data.simulated:
         lines += [SIMULATED_WARNING, ""]
+    if data.combined:
+        lines += [
+            f"Exportación combinada de {len(data.runs)} corridas. Cada trayectoria se identifica "
+            "con id_tray (corrida-altura) y nombre; cada estación, con id_est (corrida-código).",
+            "",
+        ]
     lines += [
-        meteorology_note(run),
+        meteorology_note(data),
         "",
         DISCLAIMER,
         "",
@@ -330,8 +444,12 @@ def readme_text(data: ExportData) -> str:
         "",
         "Tabla mediciones (una fila por hora, estación y contaminante)",
         "-------------------------------------------------------------",
-        f"Periodo: {geojson.utc_iso(data.measurement_info.window_start)} a "
-        f"{geojson.utc_iso(data.measurement_info.window_end)} (UTC), las horas de la corrida.",
+        *[
+            f"Periodo{f' de la corrida {run.pk}' if data.combined else ''}: "
+            f"{geojson.utc_iso(info.window_start)} a {geojson.utc_iso(info.window_end)} (UTC), "
+            "las horas de la corrida."
+            for run, info in zip(data.runs, data.measurement_infos, strict=True)
+        ],
         measurements_note(data),
         "Valores tal como los publica SISAIRE, sin procesar ni promediar. Fuentes: conjunto",
         '"Calidad del Aire en Colombia" del IDEAM en datos.gov.co (años cerrados) y portal',

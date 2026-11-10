@@ -6,6 +6,7 @@ import json
 import subprocess
 import tempfile
 import zipfile
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 from xml.etree import ElementTree as ET
@@ -13,9 +14,11 @@ from xml.etree import ElementTree as ET
 from django.conf import settings
 
 from apps.exports.attributes import (
+    DIRECTION_SHORT,
     DISCLAIMER,
     SIMULATED_WARNING,
     ExportData,
+    build_combined_export_data,
     build_export_data,
     measurements_note,
     meteorology_note,
@@ -52,6 +55,14 @@ def export_filename(run: Run, fmt: str) -> str:
     )
 
 
+def combined_export_filename(runs: list[Run], fmt: str, generated: datetime) -> str:
+    """Nombre del archivo de varias corridas: sus números si son pocas, o cuántas son."""
+    ids = [run.pk for run in runs]
+    label = "-".join(str(i) for i in ids) if len(ids) <= 6 else f"{len(ids)}"
+    suffix = "_SIMULADA" if any(run.simulated for run in runs) else ""
+    return f"air_tracker_corridas_{label}_{generated:%Y%m%d%H%M}{suffix}.{EXTENSIONS[fmt]}"
+
+
 def _collection(features: list[dict], name: str) -> dict[str, Any]:
     return {"type": "FeatureCollection", "name": name, "features": features}
 
@@ -64,13 +75,14 @@ def write_geojson(data: ExportData, target: Path) -> None:
     collection["metadata"] = {
         "titulo": data.title,
         "aviso": DISCLAIMER,
-        "meteorologia": meteorology_note(data.run),
+        "meteorologia": meteorology_note(data),
         "fuente": data.source,
-        "simulada": data.run.simulated,
-        **({"advertencia": SIMULATED_WARNING} if data.run.simulated else {}),
+        "corridas": [run.pk for run in data.runs],
+        "simulada": data.simulated,
+        **({"advertencia": SIMULATED_WARNING} if data.simulated else {}),
         "estaciones": (
             "Los puntos con campo 'codigo' son estaciones SISAIRE cercanas a la trayectoria; "
-            "sus mediciones horarias están en el miembro 'mediciones' (unidas por 'codigo')."
+            "sus mediciones horarias están en el miembro 'mediciones' (unidas por 'id_est')."
         ),
         "mediciones_estado": measurements_note(data),
         "mediciones_fuente": "SISAIRE – IDEAM (datos.gov.co y portal SISAIRE)",
@@ -189,51 +201,74 @@ def _coordinates(coords: list) -> str:
     return " ".join(f"{lon},{lat},0" for lon, lat in coords)
 
 
+def _by_run(features: list[dict[str, Any]], run_id: int) -> list[dict[str, Any]]:
+    return [f for f in features if f["properties"]["corrida"] == run_id]
+
+
+def _run_label(run: Run, lines: list[dict[str, Any]]) -> str:
+    place = lines[0]["properties"]["lugar"] if lines else ""
+    where = place or f"{run.latitude:.2f}, {run.longitude:.2f}"
+    direction = DIRECTION_SHORT.get(run.direction, run.direction)
+    return f"Corrida {run.pk} · {where} · {direction} · {run.start_time:%Y-%m-%d %H} UTC"
+
+
 def write_kmz(data: ExportData, target: Path) -> None:
     kml = ET.Element("kml", xmlns="http://www.opengis.net/kml/2.2")
     document = _sub(kml, "Document")
     _sub(document, "name", data.title)
-    description = f"{meteorology_note(data.run)} {DISCLAIMER} Fuente: {data.source}."
-    if data.run.simulated:
+    description = f"{meteorology_note(data)} {DISCLAIMER} Fuente: {data.source}."
+    if data.simulated:
         description = f"{SIMULATED_WARNING} {description}"
     _sub(document, "description", description)
 
-    heights = sorted(feature["properties"]["altura_m"] for feature in data.lines)
-    for index, height in enumerate(heights):
-        style = _sub(document, "Style", id=f"altura-{height}")
-        line_style = _sub(style, "LineStyle")
-        _sub(line_style, "color", KML_COLORS[index % len(KML_COLORS)])
-        _sub(line_style, "width", "3")
-        icon_style = _sub(style, "IconStyle")
-        _sub(icon_style, "color", KML_COLORS[index % len(KML_COLORS)])
-        _sub(icon_style, "scale", "0.5")
-        icon = _sub(icon_style, "Icon")
-        _sub(icon, "href", "http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png")
-        label_style = _sub(style, "LabelStyle")
-        _sub(label_style, "scale", "0")
+    # Colores por altura dentro de cada corrida, como en el mapa.
+    for run in data.runs:
+        heights = sorted(f["properties"]["altura_m"] for f in _by_run(data.lines, run.pk))
+        for index, height in enumerate(heights):
+            style = _sub(document, "Style", id=f"altura-{run.pk}-{height}")
+            line_style = _sub(style, "LineStyle")
+            _sub(line_style, "color", KML_COLORS[index % len(KML_COLORS)])
+            _sub(line_style, "width", "3")
+            icon_style = _sub(style, "IconStyle")
+            _sub(icon_style, "color", KML_COLORS[index % len(KML_COLORS)])
+            _sub(icon_style, "scale", "0.5")
+            icon = _sub(icon_style, "Icon")
+            _sub(icon, "href", "http://maps.google.com/mapfiles/kml/shapes/placemark_circle.png")
+            label_style = _sub(style, "LabelStyle")
+            _sub(label_style, "scale", "0")
 
-    folder = _sub(document, "Folder")
-    _sub(folder, "name", "Trayectorias")
-    for feature in data.lines:
-        props = feature["properties"]
-        placemark = _sub(folder, "Placemark")
-        _sub(placemark, "name", f"Trayectoria a {props['altura_m']} m")
-        _sub(placemark, "styleUrl", f"#altura-{props['altura_m']}")
-        _extended_data(placemark, props)
-        line = _sub(placemark, "LineString")
-        _sub(line, "tessellate", "1")
-        _sub(line, "coordinates", _coordinates(feature["geometry"]["coordinates"]))
-
-    folder = _sub(document, "Folder")
-    _sub(folder, "name", "Nodos")
-    for feature in data.points:
-        props = feature["properties"]
-        placemark = _sub(folder, "Placemark")
-        _sub(placemark, "name", f"{props['altura_m']} m · {props['fecha_utc']}")
-        _sub(placemark, "styleUrl", f"#altura-{props['altura_m']}")
-        _extended_data(placemark, props)
-        point = _sub(placemark, "Point")
-        _sub(point, "coordinates", _coordinates([feature["geometry"]["coordinates"]]))
+    # Con varias corridas, cada carpeta tiene una subcarpeta por corrida.
+    lines_folder = _sub(document, "Folder")
+    _sub(lines_folder, "name", "Trayectorias")
+    nodes_folder = _sub(document, "Folder")
+    _sub(nodes_folder, "name", "Nodos")
+    for run in data.runs:
+        run_lines = _by_run(data.lines, run.pk)
+        line_parent, node_parent = lines_folder, nodes_folder
+        if data.combined:
+            label = _run_label(run, run_lines)
+            line_parent = _sub(lines_folder, "Folder")
+            _sub(line_parent, "name", label)
+            node_parent = _sub(nodes_folder, "Folder")
+            # Nombre distinto al de la carpeta de líneas: QGIS muestra cada carpeta como capa.
+            _sub(node_parent, "name", f"Nodos · {label}")
+        for feature in run_lines:
+            props = feature["properties"]
+            placemark = _sub(line_parent, "Placemark")
+            _sub(placemark, "name", props["nombre"])
+            _sub(placemark, "styleUrl", f"#altura-{run.pk}-{props['altura_m']}")
+            _extended_data(placemark, props)
+            line = _sub(placemark, "LineString")
+            _sub(line, "tessellate", "1")
+            _sub(line, "coordinates", _coordinates(feature["geometry"]["coordinates"]))
+        for feature in _by_run(data.points, run.pk):
+            props = feature["properties"]
+            placemark = _sub(node_parent, "Placemark")
+            _sub(placemark, "name", f"{props['altura_m']} m · {props['fecha_utc']}")
+            _sub(placemark, "styleUrl", f"#altura-{run.pk}-{props['altura_m']}")
+            _extended_data(placemark, props)
+            point = _sub(placemark, "Point")
+            _sub(point, "coordinates", _coordinates([feature["geometry"]["coordinates"]]))
 
     if data.stations:
         _kml_stations(document, data)
@@ -280,16 +315,25 @@ def _kml_stations(document: ET.Element, data: ExportData) -> None:
     folder = _sub(document, "Folder")
     _sub(folder, "name", "Estaciones SISAIRE")
     _sub(folder, "description", measurements_note(data))
-    rows_by_code: dict[str, list[dict[str, Any]]] = {}
+    rows_by_station: dict[str, list[dict[str, Any]]] = {}
     for row in data.measurements:
-        rows_by_code.setdefault(row["codigo"], []).append(row)
+        rows_by_station.setdefault(row["id_est"], []).append(row)
+    parents: dict[int, ET.Element] = {}
+    for run in data.runs:
+        if data.combined:
+            parents[run.pk] = _sub(folder, "Folder")
+            _sub(parents[run.pk], "name", f"Corrida {run.pk}")
+        else:
+            parents[run.pk] = folder
     for feature in data.stations:
         props = feature["properties"]
         kind = "indicativa" if props["tipo"].lower() == "indicativa" else "fija"
-        placemark = _sub(folder, "Placemark")
+        placemark = _sub(parents[props["corrida"]], "Placemark")
         _sub(placemark, "name", props["nombre"])
         _sub(placemark, "styleUrl", f"#estacion-{kind}")
-        _sub(placemark, "description", _measurements_table(rows_by_code.get(props["codigo"], [])))
+        _sub(
+            placemark, "description", _measurements_table(rows_by_station.get(props["id_est"], []))
+        )
         _extended_data(placemark, props)
         point = _sub(placemark, "Point")
         _sub(point, "coordinates", _coordinates([feature["geometry"]["coordinates"]]))
@@ -298,7 +342,7 @@ def _kml_stations(document: ET.Element, data: ExportData) -> None:
 WRITERS = {"shp": write_shapefile_zip, "kmz": write_kmz, "geojson": write_geojson}
 # Se incrementa cuando cambia el contenido de los archivos (campos, avisos), para que
 # los ya generados se vuelvan a crear.
-EXPORT_LAYOUT_VERSION = 2
+EXPORT_LAYOUT_VERSION = 3
 
 
 def get_or_create_export(run: Run, fmt: str) -> Export:
@@ -334,3 +378,16 @@ def get_or_create_export(run: Run, fmt: str) -> Export:
         },
     )
     return export
+
+
+def generate_combined_export(runs: list[Run], fmt: str) -> bytes:
+    """Genera un archivo con varias corridas completadas. No se guarda: se arma a pedido."""
+    if fmt not in EXPORT_FORMATS:
+        raise ExportError(f"Formato no soportado: {fmt}.")
+    pending = [run.pk for run in runs if run.status != Run.Status.COMPLETED]
+    if pending:
+        raise ExportError(f"Corridas sin resultados: {', '.join(map(str, pending))}.")
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / f"combinado.{EXTENSIONS[fmt]}"
+        WRITERS[fmt](build_combined_export_data(runs), target)
+        return target.read_bytes()

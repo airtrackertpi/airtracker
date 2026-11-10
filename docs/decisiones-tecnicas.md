@@ -178,8 +178,14 @@ El razonamiento completo está en las [especificaciones de diseño, sección 6.1
   - dBASE no tiene un tipo fecha y hora: si GDAL interpreta las fechas, guarda solo el día y se pierde la hora de cada nodo.
   - Por eso se usa la opción `DATE_AS_STRING=YES` al leer el GeoJSON intermedio.
 - **Textos largos:** en el Shapefile se recortan a 254 caracteres y terminan en "...". KMZ y GeoJSON conservan el texto completo.
+- **Nombre legible e identificadores de unión:** cada línea y cada nodo traen `nombre` (origen, dirección, altura, inicio y corrida; por ejemplo "VILLA DE LEYVA (BOYACÁ) · adelante · 100 m · 2026-11-10 12 UTC · corrida 8") e `id_tray` (corrida-altura), que une la capa `puntos` con `trayectorias`. Los nodos también traen la dirección, el inicio, la duración, el tipo de meteorología, y el municipio y departamento donde están. Así cada archivo se interpreta sin documentos aparte, como pidió el IDEAM en la reunión del 22 de septiembre de 2026 (minutos 26:17 y 31:11).
+- **Varias corridas en un archivo:** `GET /api/runs/export/{formato}/?ids=3,6,8` (hasta `EXPORT_MAX_RUNS`, 20 por defecto). Se seleccionan en el histórico.
+  - Las capas son las mismas de una corrida, con las filas de todas. En el KMZ cada carpeta tiene una subcarpeta por corrida.
+  - Las estaciones y mediciones se repiten por corrida, porque la distancia y el periodo cambian. Se unen con `id_est` (corrida-código).
+  - Si se mezclan corridas de pronóstico y de archivo, el aviso lo indica y el campo `meteo` distingue cada línea.
+  - El archivo combinado no se guarda: se arma a pedido, porque las combinaciones posibles son muchas y cada archivo pesa poco.
 - **Pronóstico o archivo:** el campo `meteo` de la capa `trayectorias` vale `pronostico` (GFS) o `archivo` (GDAS1). Las corridas con pronóstico llevan además un aviso en `LEAME.txt`, en la descripción del KMZ y en los metadatos del GeoJSON (sección 17).
-- **Regeneración por cambios de formato:** la huella guardada en `Export.content_signature` incluye una versión del formato (`EXPORT_LAYOUT_VERSION`). Al cambiar campos o avisos se incrementa, y los archivos ya generados se vuelven a crear al pedirlos.
+- **Regeneración por cambios de formato (versión actual: 3):** la huella guardada en `Export.content_signature` incluye una versión del formato (`EXPORT_LAYOUT_VERSION`). Al cambiar campos o avisos se incrementa, y los archivos ya generados se vuelven a crear al pedirlos.
 - **Corridas simuladas:** quedan marcadas en el nombre del archivo (`_SIMULADA`), en el campo `simulada` y en una advertencia (`LEAME.txt`, descripción del KMZ y metadatos del GeoJSON).
 - **Colores en el KMZ:** son los mismos por altura que en el mapa (rojo, azul y verde, como en los gráficos de HYSPLIT).
 - **Estaciones y mediciones SISAIRE:** el Shapefile agrega la capa `estaciones` y la tabla `mediciones` (`.dbf` sin geometría, y también `mediciones.csv`); el GeoJSON agrega las estaciones como puntos y la tabla en el miembro `mediciones`; el KMZ agrega la carpeta "Estaciones SISAIRE" con la tabla horaria en el globo de cada estación. Detalle en la sección 16.
@@ -279,3 +285,29 @@ Responden a solicitudes del IDEAM en la reunión del 22 de septiembre de 2026, d
 
 - **Criterio:** una corrida con GFS o GFS 0,25° usa meteorología de pronóstico y su resultado es un pronóstico, no una observación. Con GDAS1 la meteorología es un análisis de archivo. Lo decide `meteorology_kind` (`apps/hysplit/params.py`), y la API lo expone en el campo `meteorology` de la corrida y en los metadatos de las trayectorias.
 - **Dónde se muestra:** en el estado de la corrida, en el histórico, en la leyenda del mapa, en la tabla de atributos, en la ventana de cada nodo y en los archivos exportados (sección 14).
+
+## 18. Coordenadas en grados, minutos y segundos, y filtros de la corrida
+
+También responden a la reunión del 22 de septiembre de 2026 (minutos 09:04 y 43:25).
+
+### Coordenadas
+
+- El mismo campo acepta grados decimales (`4,61`, `-74.08`) y grados, minutos y segundos (`4°36'35" N`, `74 4 54,5 O`, `-74:04:54`). No hay que elegir el formato antes (`frontend/src/utils/geo.ts`).
+- **Hemisferio:** N o S para la latitud; E, y O o W para el oeste, en la longitud. Un signo negativo junto con un hemisferio se rechaza por ambiguo (`-4 S`), igual que minutos o segundos de 60 o más.
+- Antes de ubicar el origen se muestra cómo se interpretó lo escrito, en ambos formatos. El origen actual también se muestra en los dos.
+
+### Municipio y departamento de cada nodo
+
+- Se calculan en PostGIS con el MGN (`node_divisions` en `apps/hysplit/summary.py`): el municipio que contiene cada nodo y su departamento. Un nodo sobre un límite queda en el municipio de código menor, para que el resultado sea estable.
+- Van en las trayectorias de la API y en la capa `puntos` de las exportaciones. Fuera de Colombia quedan vacíos.
+
+### Filtros
+
+- **Qué filtran:** por trayectoria (altura), por departamento donde están los nodos y por rango de horas desde el inicio. Se aplican a la vez al mapa, al perfil vertical y a la tabla de puntos.
+- **Contexto visible:** con un filtro por departamento u horas, la línea completa queda tenue en el mapa y los nodos que cumplen se marcan en el perfil.
+- **Las exportaciones no se filtran:** incluyen siempre la corrida completa. Los mismos filtros se pueden hacer en el SIG con los campos `altura_m`, `depto` y `edad_h`.
+- Los filtros vuelven a empezar al abrir otra corrida.
+
+### Fuera de alcance por ahora
+
+Las corridas en serie (por ejemplo, cada 6 horas) y la carga de coordenadas desde un archivo (TXT, CSV o Excel) multiplican las llamadas a NOAA, que tiene un límite de 250 por día. No se implementan hasta acordar con el IDEAM un límite de cuota para corridas en lote.

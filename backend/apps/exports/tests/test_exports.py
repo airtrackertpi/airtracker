@@ -7,9 +7,14 @@ from xml.etree import ElementTree as ET
 import pytest
 from django.contrib.gis.gdal import DataSource
 
-from apps.exports.attributes import FORECAST_WARNING, LINE_FIELDS, POINT_FIELDS
+from apps.exports.attributes import (
+    FORECAST_WARNING,
+    LINE_FIELDS,
+    MIXED_METEOROLOGY_NOTE,
+    POINT_FIELDS,
+)
 from apps.exports.models import Export
-from apps.exports.services import _truncate_for_dbf
+from apps.exports.services import EXPORT_LAYOUT_VERSION, _truncate_for_dbf
 from apps.hysplit.services import request_run
 from apps.hysplit.tests.helpers import make_params, run_to_completion
 
@@ -137,7 +142,7 @@ def test_files_are_regenerated_when_the_layout_version_changes(client, completed
 
     assert "meteorologia" in json.loads(content)["metadata"]
     export = Export.objects.get(run=completed_run, format="geojson")
-    assert export.content_signature.startswith("v2:")
+    assert export.content_signature.startswith(f"v{EXPORT_LAYOUT_VERSION}:")
 
 
 def test_generated_file_is_reused(client, completed_run):
@@ -165,3 +170,95 @@ def test_long_texts_are_truncated_for_dbf():
     assert len(truncated["properties"]["municipios"]) == 254
     assert truncated["properties"]["municipios"].endswith("...")
     assert truncated["properties"]["corrida"] == 1
+
+
+def test_lines_and_points_carry_a_readable_name_and_a_join_id(client, completed_run):
+    _, content = download(client, completed_run, "geojson")
+
+    features = json.loads(content)["features"]
+    lines = [f["properties"] for f in features if f["geometry"]["type"] == "LineString"]
+    points = [f["properties"] for f in features if f["geometry"]["type"] == "Point"]
+    pk = completed_run.pk
+    assert {line["id_tray"] for line in lines} == {f"{pk}-500", f"{pk}-1500"}
+    first = next(line for line in lines if line["altura_m"] == 500)
+    # Sin límites del DANE cargados, el nombre usa las coordenadas del origen.
+    assert first["nombre"] == f"4.61, -74.08 · retro · 500 m · 2025-02-10 18 UTC · corrida {pk}"
+    node = next(p for p in points if p["id_tray"] == f"{pk}-500")
+    assert node["nombre"] == first["nombre"]
+    assert (node["direccion"], node["duracion_h"], node["meteo"]) == ("backward", 24, "archivo")
+    assert node["inicio_utc"] == "2025-02-10T18:00:00Z"
+    assert node["municipio"] == "" and node["depto"] == ""
+
+
+@pytest.fixture
+def two_runs(mock_mode, enqueued, settings, tmp_path):
+    settings.EXPORTS_ROOT = str(tmp_path / "exports")
+    runs = []
+    for params in (
+        make_params(),
+        make_params(
+            dataset="GFS", direction="forward", start_time=datetime(2025, 3, 2, 12, tzinfo=UTC)
+        ),
+    ):
+        run = request_run(params).run
+        run_to_completion(run.pk)
+        run.refresh_from_db()
+        runs.append(run)
+    return runs
+
+
+def combined(client, runs, fmt):
+    ids = ",".join(str(run.pk) for run in runs)
+    return client.get(f"/api/runs/export/{fmt}/?ids={ids}")
+
+
+def test_combined_geojson_joins_runs_and_marks_mixed_meteorology(client, two_runs):
+    response = combined(client, two_runs, "geojson")
+
+    assert response.status_code == 200
+    first, second = (run.pk for run in two_runs)
+    assert f"air_tracker_corridas_{first}-{second}_" in response["Content-Disposition"]
+    collection = json.loads(response.content)
+    features = collection["features"]
+    lines = [f["properties"] for f in features if f["geometry"]["type"] == "LineString"]
+    assert len(lines) == 4
+    assert len({line["id_tray"] for line in lines}) == 4
+    assert {line["meteo"] for line in lines} == {"archivo", "pronostico"}
+    assert collection["metadata"]["corridas"] == [first, second]
+    assert collection["metadata"]["meteorologia"] == MIXED_METEOROLOGY_NOTE
+
+
+def test_combined_shapefile_and_kmz(client, two_runs, tmp_path):
+    shp = combined(client, two_runs, "shp")
+    with zipfile.ZipFile(io.BytesIO(shp.content)) as archive:
+        archive.extractall(tmp_path)
+        readme = archive.read("LEAME.txt").decode("utf-8")
+    lines = DataSource(str(tmp_path / "trayectorias.shp"), encoding="utf-8")[0]
+    points = DataSource(str(tmp_path / "puntos.shp"), encoding="utf-8")[0]
+    assert len(lines) == 4
+    assert len({feature.get("id_tray") for feature in points}) == 4
+    assert "Exportación combinada de 2 corridas" in readme
+
+    kmz = combined(client, two_runs, "kmz")
+    with zipfile.ZipFile(io.BytesIO(kmz.content)) as archive:
+        root = ET.fromstring(archive.read("doc.kml"))
+    top = root.findall("k:Document/k:Folder", KML_NS)
+    assert [f.find("k:name", KML_NS).text for f in top] == ["Trayectorias", "Nodos"]
+    run_folders = top[0].findall("k:Folder", KML_NS)
+    assert [f.find("k:name", KML_NS).text.split(" · ")[0] for f in run_folders] == [
+        f"Corrida {run.pk}" for run in two_runs
+    ]
+    assert all(len(f.findall("k:Placemark", KML_NS)) == 2 for f in run_folders)
+
+
+def test_combined_export_validates_the_request(client, two_runs, mock_mode, enqueued, settings):
+    first = two_runs[0].pk
+    pending = request_run(make_params(heights_m=[700])).run
+
+    assert client.get(f"/api/runs/export/shp/?ids={first}").status_code == 400
+    assert client.get("/api/runs/export/shp/?ids=1,x").status_code == 400
+    assert client.get(f"/api/runs/export/shp/?ids={first},999999").status_code == 404
+    assert client.get(f"/api/runs/export/shp/?ids={first},{pending.pk}").status_code == 409
+    assert client.get(f"/api/runs/export/tif/?ids={first},{two_runs[1].pk}").status_code == 404
+    settings.EXPORT_MAX_RUNS = 1
+    assert combined(client, two_runs, "shp").status_code == 400

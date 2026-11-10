@@ -46,6 +46,8 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
 | --- | --- |
 | Mapa, capas, origen por clic, municipio o coordenadas, tabla de atributos | Funcional |
 | Flechas de dirección, perfil vertical ligado al mapa y marca de pronóstico (GFS) | Funcional |
+| Coordenadas en grados, minutos y segundos; filtros por trayectoria, departamento y horas | Funcional |
+| Exportación de varias corridas en un archivo, con nombre legible y municipio por nodo | Funcional |
 | Focos de calor FIRMS | **Datos reales** (requiere una clave gratuita, `FIRMS_MAP_KEY`) |
 | Límites DANE (MGN 2021): búsqueda de municipios y divisiones atravesadas | Funcional (requiere descargar y cargar el shapefile; paso 3 de la instalación) |
 | Corridas HYSPLIT, caché, estados y cuota | Funcional con un **cliente simulado** (`HYSPLIT_MODE=mock`). Faltan las credenciales de la READY Web API de NOAA, que gestiona el IDEAM. |
@@ -248,6 +250,7 @@ airtracker/
 | `GET /api/runs/{id}/` | Estado y parámetros de una corrida. |
 | `GET /api/runs/{id}/trajectories/` | Trayectorias y nodos en GeoJSON, con el resumen de salida en `metadata.summary`. Responde 409 si la corrida no ha terminado. |
 | `GET /api/runs/{id}/export/{shp\|kmz\|geojson}/` | Descarga de una corrida completada. |
+| `GET /api/runs/export/{shp\|kmz\|geojson}/?ids=3,6,8` | Varias corridas completadas en un solo archivo (hasta `EXPORT_MAX_RUNS`). |
 | `GET /api/hysplit/quota/` | Consumo del día de la cuota de NOAA. |
 
 Ejemplo de solicitud de corrida (fecha y hora en UTC):

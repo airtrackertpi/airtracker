@@ -6,7 +6,15 @@ import type { TrajectoryCollection, TrajectoryNodeProperties } from '../api/type
 import { trajectoryColor, trajectoryDash } from '../config'
 import { formatCoordinates, formatNumber, popupContent } from '../utils/popup'
 import { formatColombia, formatUtc } from '../utils/time'
-import { nodesByHeight, trajectoryArrows, type NodeRef } from '../utils/trajectory'
+import {
+  filtersNodes,
+  heightVisible,
+  nodeMatches,
+  nodesByHeight,
+  trajectoryArrows,
+  type NodeRef,
+  type TrajectoryFilter,
+} from '../utils/trajectory'
 
 const SIMULATED_NOTE = 'Trayectoria simulada: no proviene de un cálculo de HYSPLIT.'
 const FORECAST_NOTE = 'Pronóstico (meteorología GFS): no es una observación.'
@@ -66,6 +74,7 @@ interface TrajectoryLayerProps {
   version: number
   selectedNode: NodeRef | null
   onSelectNode: (node: NodeRef) => void
+  filter: TrajectoryFilter
 }
 
 export function TrajectoryLayer({
@@ -74,6 +83,7 @@ export function TrajectoryLayer({
   version,
   selectedNode,
   onSelectNode,
+  filter,
 }: TrajectoryLayerProps) {
   const { simulated, meteorology } = data.metadata
   const notes = [
@@ -89,15 +99,20 @@ export function TrajectoryLayer({
   const nodes = useMemo(() => nodesByHeight(data), [data])
   const arrows = useMemo(
     () =>
-      [...nodes.entries()].flatMap(([height, list]) =>
-        trajectoryArrows(list).map((arrow, index) => ({
-          ...arrow,
-          key: `${height}-${index}`,
-          icon: arrowIcon(trajectoryColor(heights, height), arrow.bearing),
-        })),
-      ),
-    [nodes, heights],
+      [...nodes.entries()]
+        .filter(([height]) => heightVisible(filter, height))
+        .flatMap(([height, list]) =>
+          trajectoryArrows(list).map((arrow, index) => ({
+            ...arrow,
+            key: `${height}-${index}`,
+            icon: arrowIcon(trajectoryColor(heights, height), arrow.bearing),
+          })),
+        ),
+    [nodes, heights, filter],
   )
+  // GeoJSON aplica filter y style al crearse: la clave cambia con el filtro.
+  const filterKey = JSON.stringify(filter)
+  const partial = filtersNodes(filter)
   const selected = selectedNode
     ? nodes.get(selectedNode.height_m)?.find((n) => n.sequence === selectedNode.sequence)
     : undefined
@@ -105,9 +120,14 @@ export function TrajectoryLayer({
   return (
     <>
       <GeoJSON
-        key={version}
+        key={`${version}-${filterKey}`}
         data={data}
         attribution={data.metadata.attribution}
+        filter={(feature) =>
+          feature.properties.kind === 'node'
+            ? nodeMatches(filter, feature.properties as TrajectoryNodeProperties)
+            : heightVisible(filter, feature.properties.height_m)
+        }
         style={(feature) => {
           const height = feature?.properties.height_m
           const color = trajectoryColor(heights, height)
@@ -118,7 +138,8 @@ export function TrajectoryLayer({
           return {
             color,
             weight: 3,
-            opacity: 0.9,
+            // Con filtros por departamento u horas, la línea queda de fondo como referencia.
+            opacity: partial ? 0.35 : 0.9,
             dashArray: trajectoryDash(heights, height),
             bubblingMouseEvents: false,
           }

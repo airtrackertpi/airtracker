@@ -12,6 +12,21 @@ const FORMATS = [
   },
 ] as const
 
+export type ExportFormat = (typeof FORMATS)[number]['format']
+
+/** Botones de descarga en Shapefile, KMZ y GeoJSON; href da la URL de cada formato. */
+export function ExportFormatLinks({ href }: { href: (format: ExportFormat) => string }) {
+  return (
+    <>
+      {FORMATS.map(({ format, label, title }) => (
+        <a key={format} className="button-secondary export-link" href={href(format)} title={title} download>
+          ⬇ {label}
+        </a>
+      ))}
+    </>
+  )
+}
+
 /** Enlaces de descarga de una corrida completada (el backend genera los archivos). */
 interface ExportLinksProps {
   runId: number
@@ -27,17 +42,7 @@ export function ExportLinks({ runId, simulated, measurementsPending }: ExportLin
       {measurementsPending && (
         <span className="hint export-note">Mediciones SISAIRE en descarga: incompletas</span>
       )}
-      {FORMATS.map(({ format, label, title }) => (
-        <a
-          key={format}
-          className="button-secondary export-link"
-          href={`/api/runs/${runId}/export/${format}/`}
-          title={title}
-          download
-        >
-          ⬇ {label}
-        </a>
-      ))}
+      <ExportFormatLinks href={(format) => `/api/runs/${runId}/export/${format}/`} />
     </>
   )
 }

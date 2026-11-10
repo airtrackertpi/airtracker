@@ -237,6 +237,8 @@ CELERY_BEAT_SCHEDULE["sisaire-sync-stations"] = {
 
 # Carpeta donde se guardan los archivos generados (volumen "exports" en Docker).
 EXPORTS_ROOT = env_str("EXPORTS_ROOT", str(BASE_DIR / "exports"))
+# Máximo de corridas en una exportación combinada (el archivo se arma a pedido).
+EXPORT_MAX_RUNS = env_int("EXPORT_MAX_RUNS", 20)
 
 # --- Límites administrativos (DANE) --------------------------------------------
 
