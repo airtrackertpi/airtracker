@@ -171,10 +171,10 @@ La [guía de Docker](docs/guia-docker.md) explica estos y otros comandos, y cuá
 4. **Resultados:**
    - En el mapa, una línea por altura: roja, azul y verde, como en los gráficos de HYSPLIT.
    - Al hacer clic en un nodo, se ven su fecha, hora, altitud y presión.
-   - Abajo se abre la **tabla de atributos**, con la entrada, la salida por altura y todos los puntos.
-5. **Focos de calor.** Se consultan para el área visible y el rango de fechas del panel *Focos de calor*. **Ver focos del periodo** ajusta las fechas al periodo simulado de la corrida.
+   - Abajo se abre la **tabla de atributos**, con la entrada, la salida por altura y todos los puntos. Su altura se cambia arrastrando el borde superior.
+5. **Focos de calor.** Sin corrida abierta se ven los de hoy y ayer en el área visible. Al abrir una corrida, la capa pasa sola a las fechas de la corrida (con las fuentes SP o NRT que correspondan), y los focos a menos de 25 km de la trayectoria se resaltan con borde oscuro.
 6. **Exportar.** Use los botones **Shapefile, KMZ y GeoJSON** en la barra de la tabla de atributos.
-7. **Histórico.** Las corridas guardadas se reabren con **Abrir**. El indicador de cuota muestra las llamadas a NOAA del día.
+7. **Histórico.** Las corridas guardadas se reabren con **Abrir** y se filtran por fecha de inicio, dirección y municipio de origen; **Cargar más** trae las anteriores. **Cerrar corrida**, en el panel de estado, deja la vista como al entrar. El indicador de cuota muestra las llamadas a NOAA del día.
 
 El control de capas (esquina superior derecha del mapa) activa o desactiva focos, estaciones y trayectorias.
 

@@ -7,6 +7,8 @@ import type {
   Quota,
   Run,
   RunRequest,
+  RunHotspotCollection,
+  RunHistoryQuery,
   RunRequestResponse,
   RunStationCollection,
   StationCollection,
@@ -40,13 +42,23 @@ export const api = {
 
   run: (id: number, signal?: AbortSignal) => apiFetch<Run>(`/runs/${id}/`, { signal }),
 
-  runs: (signal?: AbortSignal) => apiFetch<Paginated<Run>>('/runs/', { signal }),
+  runs: (query: RunHistoryQuery & { page_size: number }, signal?: AbortSignal) => {
+    const params = new URLSearchParams({ page_size: String(query.page_size) })
+    for (const key of ['start_from', 'start_to', 'direction', 'place'] as const) {
+      const value = query[key].trim()
+      if (value) params.set(key, value)
+    }
+    return apiFetch<Paginated<Run>>(`/runs/?${params}`, { signal })
+  },
 
   trajectories: (id: number, signal?: AbortSignal) =>
     apiFetch<TrajectoryCollection>(`/runs/${id}/trajectories/`, { signal }),
 
   runStations: (id: number, signal?: AbortSignal) =>
     apiFetch<RunStationCollection>(`/runs/${id}/stations/`, { signal }),
+
+  runHotspots: (id: number, signal?: AbortSignal) =>
+    apiFetch<RunHotspotCollection>(`/runs/${id}/hotspots/`, { signal }),
 
   quota: (signal?: AbortSignal) => apiFetch<Quota>('/hysplit/quota/', { signal }),
 

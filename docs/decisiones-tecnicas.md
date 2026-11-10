@@ -199,6 +199,15 @@ El razonamiento completo está en las [especificaciones de diseño, sección 6.1
 - **Tema oscuro:** la interfaz usa la paleta oscura del diseño de referencia. El mapa base sigue siendo el de OpenStreetMap, porque sus ríos, nombres y límites se leen mejor y no se agrega otro proveedor.
 - **Panel de atributos:** el panel inferior muestra los atributos de entrada y de salida de la corrida. El panel lateral queda solo con el estado y las acciones, para no repetir información.
 - **Íconos "?":** sus textos están reunidos en `frontend/src/help.ts` para revisarlos y corregirlos en un solo lugar.
+- **Histórico:**
+  - La lista tiene altura máxima y se desplaza sola, para que cientos de corridas no alarguen el panel lateral.
+  - Muestra 20 corridas y "Cargar más" suma otras 20 (`page_size`, hasta 500). Se pide una sola página más grande en lugar de páginas sueltas, para que al actualizar el histórico (por ejemplo, cuando termina una corrida) se conserven las filas ya cargadas.
+  - Filtros (`GET /api/runs/`): `start_from` y `start_to` (fecha de inicio en UTC), `direction` y `place`.
+  - `place` busca, sin tildes ni mayúsculas, en el nombre del municipio que contiene el origen y en el de su departamento ("bogota", "boyaca", "leyva boyaca"). La comparación es espacial: el origen (`Run.location`) contra los polígonos del DANE. No se guarda el municipio en la corrida, así que el filtro sigue siendo correcto si se vuelven a cargar los límites.
+  - Cada fila muestra el municipio de origen (`origin_place`) en lugar de solo las coordenadas.
+- **Focos actuales y focos de la corrida:** sin corrida abierta, la capa de focos muestra los de hoy y ayer. Al abrir una corrida completada pasa sola a las fechas de la corrida y a las fuentes con datos en esas fechas, y lo indica en el panel de focos. El usuario puede cambiar ese filtro mientras la corrida esté abierta. Al cerrarla vuelven los focos actuales.
+- **Cerrar corrida:** el botón del panel de estado deja la vista como al entrar: sin corrida, sin origen, con el formulario en sus valores iniciales, el mapa en la vista inicial y los focos actuales.
+- **Altura del panel de atributos:** se cambia arrastrando su borde superior o con las flechas arriba y abajo sobre él. El doble clic vuelve a la altura inicial. El mapa conserva al menos 120 px. La altura elegida se guarda en el navegador (`localStorage`); si no se puede guardar, dura hasta recargar la página.
 
 ## 16. Mediciones SISAIRE de las estaciones cercanas a una corrida
 

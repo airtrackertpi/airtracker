@@ -9,7 +9,12 @@ import {
   useMap,
   useMapEvents,
 } from 'react-leaflet'
-import type { HotspotCollection, StationCollection, TrajectoryCollection } from '../api/types'
+import type {
+  HotspotCollection,
+  RunHotspotCollection,
+  StationCollection,
+  TrajectoryCollection,
+} from '../api/types'
 import { INITIAL_CENTER, INITIAL_ZOOM, OVERLAYS, TILE_ATTRIBUTION, TILE_URL } from '../config'
 import { HotspotLayer } from '../layers/HotspotLayer'
 import { OriginMarker } from '../layers/OriginMarker'
@@ -83,6 +88,15 @@ function InvalidateSize({ layoutKey }: { layoutKey: string }) {
   return null
 }
 
+/** Vuelve a la vista inicial del mapa cada vez que request aumenta. */
+function ResetView({ request }: { request: number }) {
+  const map = useMap()
+  useEffect(() => {
+    if (request > 0) map.setView(INITIAL_CENTER, INITIAL_ZOOM)
+  }, [map, request])
+  return null
+}
+
 /** Encuadra el mapa en la trayectoria cada vez que cambia trigger. */
 function FitToTrajectory({ data, trigger }: { data: TrajectoryCollection; trigger: string }) {
   const map = useMap()
@@ -96,6 +110,8 @@ function FitToTrajectory({ data, trigger }: { data: TrajectoryCollection; trigge
 interface MapViewProps extends MapEventsProps {
   origin: LatLng | null
   hotspots: Versioned<HotspotCollection> | null
+  /** Focos cercanos a la corrida abierta, en sus horas (los mismos de la exportación). */
+  runHotspots: RunHotspotCollection | null
   stations: Versioned<StationCollection> | null
   trajectories: Versioned<TrajectoryCollection> | null
   trajectoryHeights: number[]
@@ -104,6 +120,8 @@ interface MapViewProps extends MapEventsProps {
   trajectoryFilter: TrajectoryFilter
   /** Se incrementa para volver a encuadrar la trayectoria a pedido del usuario. */
   fitRequest: number
+  /** Se incrementa para volver a la vista inicial (al cerrar una corrida). */
+  resetView: number
   focus: FocusRequest | null
   /** Cambia cuando cambia el espacio del mapa (por ejemplo, al abrir el panel inferior). */
   layoutKey: string
@@ -112,6 +130,7 @@ interface MapViewProps extends MapEventsProps {
 export function MapView({
   origin,
   hotspots,
+  runHotspots,
   stations,
   trajectories,
   trajectoryHeights,
@@ -119,6 +138,7 @@ export function MapView({
   onSelectNode,
   trajectoryFilter,
   fitRequest,
+  resetView,
   focus,
   layoutKey,
   onPickOrigin,
@@ -134,6 +154,17 @@ export function MapView({
         <LayersControl.Overlay checked name={OVERLAYS.hotspots}>
           <LayerGroup>
             {hotspots && <HotspotLayer data={hotspots.data} version={hotspots.version} />}
+          </LayerGroup>
+        </LayersControl.Overlay>
+        <LayersControl.Overlay checked name={OVERLAYS.runHotspots}>
+          <LayerGroup>
+            {runHotspots && (
+              <HotspotLayer
+                data={runHotspots}
+                version={`run-${runHotspots.metadata.run_id}`}
+                variant="run"
+              />
+            )}
           </LayerGroup>
         </LayersControl.Overlay>
         <LayersControl.Overlay checked name={OVERLAYS.stations}>
@@ -159,6 +190,7 @@ export function MapView({
       {origin && <OriginMarker origin={origin} />}
       {focus && <FlyTo key={focus.key} request={focus} />}
       <InvalidateSize layoutKey={layoutKey} />
+      <ResetView request={resetView} />
       {trajectories && (
         <FitToTrajectory
           data={trajectories.data}

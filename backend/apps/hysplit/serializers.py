@@ -65,11 +65,13 @@ class RunSerializer(serializers.ModelSerializer):
     period_start = serializers.SerializerMethodField()
     period_end = serializers.SerializerMethodField()
     meteorology = serializers.SerializerMethodField()
+    origin_place = serializers.SerializerMethodField()
 
     class Meta:
         model = Run
         fields = [
             "id",
+            "origin_place",
             "status",
             "status_display",
             "is_pending",
@@ -99,6 +101,16 @@ class RunSerializer(serializers.ModelSerializer):
 
     def get_period_start(self, run: Run) -> str:
         return serializers.DateTimeField().to_representation(params_from_run(run).period[0])
+
+    def get_origin_place(self, run: Run) -> str | None:
+        """Municipio (y departamento) del origen, si la consulta lo anotó (histórico)."""
+        municipality = getattr(run, "origin_municipality", None)
+        if not municipality:
+            return None
+        department = getattr(run, "origin_department", None)
+        if department and department != municipality:
+            return f"{municipality} ({department})"
+        return municipality
 
     def get_meteorology(self, run: Run) -> str:
         return meteorology_kind(run.dataset)

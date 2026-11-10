@@ -13,14 +13,22 @@ function LineSwatch({ color, dash }: { color: string; dash?: string }) {
 interface LegendProps {
   heights: number[]
   forecast?: boolean
+  /** Hay una corrida abierta con su capa de focos cercanos. */
+  runHotspots?: boolean
 }
 
-export function Legend({ heights, forecast = false }: LegendProps) {
+export function Legend({ heights, forecast = false, runHotspots = false }: LegendProps) {
   return (
     <div className="map-legend" aria-label="Leyenda del mapa">
       <div className="legend-item">
-        <span className="legend-symbol legend-hotspot" /> Foco de calor (FIRMS)
+        <span className="legend-symbol legend-hotspot" /> Foco de calor (FIRMS, filtro del mapa)
       </div>
+      {runHotspots && (
+        <div className="legend-item" title={HELP.runHotspots}>
+          <span className="legend-symbol legend-hotspot legend-hotspot-run" /> Foco cercano a la
+          corrida (en sus horas)
+        </div>
+      )}
       <div className="legend-item">
         <span className="legend-symbol station-icon station-fixed">
           <span className="station-diamond" />

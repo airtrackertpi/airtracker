@@ -1,3 +1,5 @@
+import type { RunHistoryQuery } from './api/types'
+
 const DEFAULT_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 const DEFAULT_TILE_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
@@ -41,6 +43,7 @@ export const FORECAST_NOTICE =
 /** Nombres de las capas en el control de capas. */
 export const OVERLAYS = {
   hotspots: 'Focos de calor (FIRMS)',
+  runHotspots: 'Focos cercanos a la corrida',
   stations: 'Estaciones SISAIRE',
   trajectories: 'Trayectorias HYSPLIT',
 } as const
@@ -53,4 +56,12 @@ export const FIRMS_SOURCE_LABELS: Record<string, string> = {
   VIIRS_SNPP_SP: 'VIIRS S-NPP (SP, histórico)',
   VIIRS_NOAA20_SP: 'VIIRS NOAA-20 (SP, histórico)',
   MODIS_SP: 'MODIS (SP, histórico)',
+}
+
+/** Histórico sin filtros (cadenas vacías: sin filtro). */
+export const EMPTY_HISTORY_QUERY: RunHistoryQuery = {
+  start_from: '',
+  start_to: '',
+  direction: '',
+  place: '',
 }

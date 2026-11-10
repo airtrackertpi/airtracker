@@ -2,13 +2,18 @@ const FORMATS = [
   {
     format: 'shp',
     label: 'Shapefile',
-    title: 'Shapefile (.zip): trayectorias, nodos, estaciones SISAIRE y tabla de mediciones',
+    title:
+      'Shapefile (.zip): trayectorias, nodos, estaciones SISAIRE, tabla de mediciones y focos FIRMS',
   },
-  { format: 'kmz', label: 'KMZ', title: 'KMZ para Google Earth (estaciones con mediciones)' },
+  {
+    format: 'kmz',
+    label: 'KMZ',
+    title: 'KMZ para Google Earth (estaciones con mediciones y focos FIRMS)',
+  },
   {
     format: 'geojson',
     label: 'GeoJSON',
-    title: 'GeoJSON con trayectorias, nodos, estaciones SISAIRE y mediciones',
+    title: 'GeoJSON con trayectorias, nodos, estaciones SISAIRE, mediciones y focos FIRMS',
   },
 ] as const
 

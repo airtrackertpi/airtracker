@@ -1,8 +1,8 @@
 import type { Point } from 'geojson'
 import L from 'leaflet'
 import { GeoJSON } from 'react-leaflet'
-import type { HotspotCollection, HotspotProperties } from '../api/types'
-import { formatCoordinates, formatNumber, popupContent } from '../utils/popup'
+import type { HotspotCollection, HotspotProperties, RunHotspotCollection } from '../api/types'
+import { formatCoordinates, formatNumber, popupContent, type PopupRow } from '../utils/popup'
 import { formatColombia, formatUtc } from '../utils/time'
 import { FIRMS_SOURCE_LABELS } from '../config'
 
@@ -13,8 +13,13 @@ function confidenceLabel(value: string): string {
   return /^\d+$/.test(value) ? `${value} %` : value || 'Sin dato'
 }
 
-function hotspotPopup(p: HotspotProperties, latitude: number, longitude: number): HTMLElement {
-  return popupContent('Foco de calor (FIRMS)', [
+function hotspotPopup(
+  p: HotspotProperties & { distance_km?: number },
+  latitude: number,
+  longitude: number,
+): HTMLElement {
+  const nearRun = p.distance_km !== undefined
+  return popupContent(nearRun ? 'Foco cercano a la corrida (FIRMS)' : 'Foco de calor (FIRMS)', [
     ['Detección', formatUtc(p.acquired_at)],
     ['', formatColombia(p.acquired_at)],
     ['Fuente', FIRMS_SOURCE_LABELS[p.source] ?? p.source],
@@ -24,16 +29,28 @@ function hotspotPopup(p: HotspotProperties, latitude: number, longitude: number)
     ['Temperatura de brillo', formatNumber(p.brightness, 1, 'K')],
     ['Día / noche', p.daynight === 'D' ? 'Día' : p.daynight === 'N' ? 'Noche' : 'Sin dato'],
     ['Coordenadas', formatCoordinates(latitude, longitude)],
+    ...(nearRun
+      ? ([['Distancia a la trayectoria', formatNumber(p.distance_km ?? null, 1, 'km')]] satisfies PopupRow[])
+      : []),
   ])
 }
 
+/** Estilo del foco: los cercanos a la corrida, más grandes y con borde oscuro. */
+const STYLES = {
+  map: { radius: 4, color: '#7f2704', weight: 0.6 },
+  run: { radius: 6, color: '#1b1b1b', weight: 2 },
+} as const
+
 interface HotspotLayerProps {
-  data: HotspotCollection
+  data: HotspotCollection | RunHotspotCollection
   /** Cambia con cada consulta: GeoJSON de react-leaflet no se actualiza solo. */
-  version: number
+  version: number | string
+  /** map: focos del área y las fechas del filtro; run: focos cercanos a la corrida. */
+  variant?: keyof typeof STYLES
 }
 
-export function HotspotLayer({ data, version }: HotspotLayerProps) {
+export function HotspotLayer({ data, version, variant = 'map' }: HotspotLayerProps) {
+  const style = STYLES[variant]
   return (
     <GeoJSON
       key={version}
@@ -41,9 +58,7 @@ export function HotspotLayer({ data, version }: HotspotLayerProps) {
       attribution="Focos de calor: NASA FIRMS"
       pointToLayer={(_feature, latlng) =>
         L.circleMarker(latlng, {
-          radius: 4,
-          color: '#7f2704',
-          weight: 0.6,
+          ...style,
           fillColor: '#f76707',
           fillOpacity: 0.85,
           // Un clic sobre el foco abre su ventana sin cambiar el origen.

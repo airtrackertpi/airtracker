@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core import geojson
+from apps.hysplit.history import RunHistoryPagination, filter_runs, with_origin_place
 from apps.hysplit.models import Run
 from apps.hysplit.params import meteorology_kind
 from apps.hysplit.quota import get_quota_status
@@ -16,10 +17,17 @@ from apps.hysplit.throttles import RunCreateRateThrottle
 
 
 class RunListCreateView(generics.ListAPIView):
-    """GET: histórico de corridas. POST: solicita una corrida (caché primero)."""
+    """GET: histórico de corridas. POST: solicita una corrida (caché primero).
 
-    queryset = Run.objects.all()
+    Filtros del GET: start_from, start_to (AAAA-MM-DD, UTC), direction y place
+    (municipio o departamento de origen). page_size permite pedir más filas.
+    """
+
     serializer_class = RunSerializer
+    pagination_class = RunHistoryPagination
+
+    def get_queryset(self):
+        return filter_runs(with_origin_place(Run.objects.all()), self.request.query_params)
 
     def get_throttles(self):
         if self.request.method == "POST":
@@ -44,7 +52,7 @@ class RunListCreateView(generics.ListAPIView):
 
 
 class RunDetailView(generics.RetrieveAPIView):
-    queryset = Run.objects.all()
+    queryset = with_origin_place(Run.objects.all())
     serializer_class = RunSerializer
 
 

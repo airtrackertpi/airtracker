@@ -11,6 +11,8 @@ interface HotspotPanelProps {
   onChange: (filters: HotspotFilters) => void
   state: HotspotState
   enabled: boolean
+  /** Corrida abierta: el filtro muestra su periodo y vuelve a los focos actuales al cerrarla. */
+  runId?: number | null
 }
 
 function HotspotStatus({ state, enabled }: { state: HotspotState; enabled: boolean }) {
@@ -38,7 +40,14 @@ function HotspotStatus({ state, enabled }: { state: HotspotState; enabled: boole
   )
 }
 
-export function HotspotPanel({ config, filters, onChange, state, enabled }: HotspotPanelProps) {
+export function HotspotPanel({
+  config,
+  filters,
+  onChange,
+  state,
+  enabled,
+  runId = null,
+}: HotspotPanelProps) {
   const today = todayUtc()
 
   function toggleSource(source: string, checked: boolean) {
@@ -50,6 +59,13 @@ export function HotspotPanel({ config, filters, onChange, state, enabled }: Hots
 
   return (
     <>
+      {runId !== null && (
+        <p className="notice" role="note">
+          Corrida #{runId} abierta: se muestran los focos de las fechas de la corrida, con las
+          fuentes que tienen datos en esas fechas. Al cerrar la corrida vuelven los focos
+          actuales.
+        </p>
+      )}
       <div className="field-row">
         <label>
           <span className="label-text">

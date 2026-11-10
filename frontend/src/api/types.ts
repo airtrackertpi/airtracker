@@ -62,6 +62,26 @@ export interface HotspotMetadata {
 
 export type HotspotCollection = Collection<Point, HotspotProperties, HotspotMetadata>
 
+/** Foco cercano a una corrida: el mismo de la capa focos de la exportación. */
+export interface RunHotspotProperties extends HotspotProperties {
+  distance_km: number
+}
+
+export interface RunHotspotMetadata {
+  run_id: number
+  buffer_km: number
+  window_start: string
+  window_end: string
+  /** Fuentes usadas: SP donde FIRMS ya lo publicó y NRT después. */
+  sources: string[]
+  count: number
+  truncated: boolean
+  error: string
+  attribution: string
+}
+
+export type RunHotspotCollection = Collection<Point, RunHotspotProperties, RunHotspotMetadata>
+
 export interface StationProperties {
   code: string
   name: string
@@ -128,6 +148,8 @@ export type Meteorology = 'archive' | 'forecast'
 
 export interface Run {
   id: number
+  /** Municipio (y departamento) del origen según el DANE; null fuera de Colombia. */
+  origin_place: string | null
   status: RunStatus
   status_display: string
   is_pending: boolean
@@ -171,6 +193,14 @@ export interface RunRequest {
   duration_hours: number
   heights_m: number[]
   dataset: string
+}
+
+/** Filtros del histórico (cadenas vacías: sin filtro). */
+export interface RunHistoryQuery {
+  start_from: string
+  start_to: string
+  direction: '' | 'forward' | 'backward'
+  place: string
 }
 
 export interface Paginated<T> {

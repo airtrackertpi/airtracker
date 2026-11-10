@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type RefObject,
+  type ReactNode,
+} from 'react'
 import type { Point } from 'geojson'
 import type {
   DivisionRef,
@@ -41,6 +50,76 @@ interface AttributePanelProps {
   /** Filtros de la corrida (mapa, perfil y tabla de puntos). */
   filter: TrajectoryFilter
   onFilterChange: (filter: TrajectoryFilter) => void
+  /** Altura elegida por el usuario (px); null: la altura por defecto. */
+  height: number | null
+  onResize: (height: number | null) => void
+}
+
+/** Alturas mínimas del panel abierto y del mapa que queda encima (px). */
+const MIN_PANEL_PX = 140
+const MIN_MAP_PX = 200
+const KEY_STEP_PX = 40
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), Math.max(min, max))
+}
+
+/** Barra para arrastrar el borde superior del panel y cambiar su altura. */
+function ResizeHandle({
+  panel,
+  height,
+  onResize,
+}: {
+  panel: RefObject<HTMLElement | null>
+  height: number | null
+  onResize: (height: number | null) => void
+}) {
+  function limits() {
+    const area = panel.current?.parentElement
+    return {
+      bottom: area?.getBoundingClientRect().bottom ?? window.innerHeight,
+      max: (area?.clientHeight ?? window.innerHeight) - MIN_MAP_PX,
+    }
+  }
+
+  function startDrag(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return
+    event.preventDefault()
+    const handle = event.currentTarget
+    handle.setPointerCapture(event.pointerId)
+    const { bottom, max } = limits()
+    const move = (e: PointerEvent) => onResize(clamp(bottom - e.clientY, MIN_PANEL_PX, max))
+    const stop = () => {
+      handle.removeEventListener('pointermove', move)
+      handle.removeEventListener('pointerup', stop)
+      handle.removeEventListener('pointercancel', stop)
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', stop)
+    handle.addEventListener('pointercancel', stop)
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const step = { ArrowUp: KEY_STEP_PX, ArrowDown: -KEY_STEP_PX }[event.key]
+    if (step === undefined) return
+    event.preventDefault()
+    const current = height ?? panel.current?.getBoundingClientRect().height ?? MIN_PANEL_PX
+    onResize(clamp(current + step, MIN_PANEL_PX, limits().max))
+  }
+
+  return (
+    <div
+      className="attr-resize"
+      role="separator"
+      aria-orientation="horizontal"
+      aria-label="Altura de la tabla de atributos (flechas arriba y abajo)"
+      tabIndex={0}
+      title="Arrastre para cambiar la altura de la tabla; doble clic para volver al tamaño inicial"
+      onPointerDown={startDrag}
+      onKeyDown={onKeyDown}
+      onDoubleClick={() => onResize(null)}
+    />
+  )
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -360,7 +439,10 @@ export function AttributePanel({
   onSelectNode,
   filter,
   onFilterChange,
+  height,
+  onResize,
 }: AttributePanelProps) {
+  const panelRef = useRef<HTMLElement>(null)
   const ready = run !== null && trajectories !== null && trajectories.metadata.run_id === run.id
   const heights = run ? [...run.heights_m].sort((a, b) => a - b) : []
   const nodes = useMemo(
@@ -374,7 +456,13 @@ export function AttributePanel({
     : 'Sin resultados'
 
   return (
-    <section className={open ? 'attr-panel open' : 'attr-panel'} aria-label="Tabla de atributos">
+    <section
+      ref={panelRef}
+      className={open ? 'attr-panel open' : 'attr-panel'}
+      aria-label="Tabla de atributos"
+      style={open && height !== null ? { height, maxHeight: `calc(100% - ${MIN_MAP_PX}px)` } : undefined}
+    >
+      {open && <ResizeHandle panel={panelRef} height={height} onResize={onResize} />}
       <div className="attr-bar">
         <button type="button" className="attr-toggle" aria-expanded={open} onClick={onToggle}>
           <span className="chevron" aria-hidden="true">

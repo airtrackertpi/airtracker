@@ -591,6 +591,11 @@ button:disabled {
   padding: 0.45rem 0.6rem;
   font-size: 0.75rem;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.4);
+  /* Nunca más alta que el mapa ni encima de los botones de zoom: si el panel de
+     atributos deja el mapa bajo, la leyenda se desplaza. */
+  max-height: calc(100% - 7.4rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .legend-item {
@@ -612,6 +617,14 @@ button:disabled {
   border-radius: 50%;
   background: #f76707;
   border: 1px solid #7f2704;
+}
+
+.legend-hotspot-run {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  border: 2px solid #1b1b1b;
+  box-shadow: 0 0 0 1px #fff;
 }
 
 .legend-symbol.station-icon {
@@ -646,6 +659,25 @@ button:disabled {
   list-style: none;
   margin: 0.3rem 0 0;
   padding: 0;
+  /* La lista se desplaza sola: con cientos de corridas no alarga el panel lateral. */
+  max-height: 26rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.run-list li.run-list-more {
+  justify-content: center;
+}
+
+.history-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-bottom: 0.4rem;
+}
+
+.history-filters .link-button {
+  align-self: flex-start;
 }
 
 .run-list li {
@@ -886,8 +918,41 @@ button:disabled {
 }
 
 .attr-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 0 0.85rem 0.85rem;
+}
+
+/* Borde superior que se arrastra para cambiar la altura del panel. */
+.attr-resize {
+  flex: none;
+  position: relative;
+  height: 10px;
+  margin-bottom: -6px;
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.attr-resize::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 50%;
+  width: 56px;
+  height: 4px;
+  margin-left: -28px;
+  border-radius: 2px;
+  background: var(--color-border);
+}
+
+.attr-resize:hover::before,
+.attr-resize:focus-visible::before {
+  background: var(--accent-400);
+}
+
+.attr-resize:focus-visible {
+  outline: none;
 }
 
 .attr-body h3 {

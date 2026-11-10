@@ -1,7 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { errorMessage, isAbortError } from './api/client'
 import { api } from './api/endpoints'
-import type { AppConfig, Run, RunOutcome, RunRequestResponse } from './api/types'
+import type {
+  AppConfig,
+  Run,
+  RunHistoryQuery,
+  RunOutcome,
+  RunRequestResponse,
+} from './api/types'
 import { AttributePanel } from './components/AttributePanel'
 import { ExportLinks } from './components/ExportLinks'
 import { InfoTip } from './components/InfoTip'
@@ -15,10 +21,11 @@ import { RunForm } from './components/RunForm'
 import { QuotaIndicator, RunHistory } from './components/RunHistory'
 import { RunStatusPanel } from './components/RunStatusPanel'
 import { StationPanel } from './components/StationPanel'
-import { OVERLAYS } from './config'
+import { EMPTY_HISTORY_QUERY, OVERLAYS } from './config'
 import { useHotspots, type HotspotFilters } from './hooks/useHotspots'
 import { placeLabel, useOriginPlace } from './hooks/useOriginPlace'
 import { useReloadable } from './hooks/useReloadable'
+import { useRunHotspots } from './hooks/useRunHotspots'
 import { useRunStations } from './hooks/useRunStations'
 import { useRunTracking } from './hooks/useRunTracking'
 import { useStations } from './hooks/useStations'
@@ -32,6 +39,31 @@ interface Selection {
   message?: string
 }
 
+/** Corridas por página del histórico; "cargar más" suma otra página. */
+const HISTORY_PAGE_SIZE = 20
+const ATTR_HEIGHT_KEY = 'airtracker.attrPanelHeight'
+
+function storedAttrHeight(): number | null {
+  try {
+    const value = Number(window.localStorage.getItem(ATTR_HEIGHT_KEY))
+    return Number.isFinite(value) && value > 0 ? value : null
+  } catch {
+    return null
+  }
+}
+
+/** Filtro de focos con las fechas de la corrida y las fuentes que tienen datos en ellas. */
+function runPeriodFilters(run: Run, sources: string[], fallback: string[]): HotspotFilters {
+  const today = todayUtc()
+  const start = utcDateOf(run.period_start)
+  const end = utcDateOf(run.period_end)
+  return {
+    start: start > today ? today : start,
+    end: end > today ? today : end,
+    sources: sources.length > 0 ? sources : fallback,
+  }
+}
+
 function App() {
   const [config, setConfig] = useState<AppConfig | null>(null)
   const [configError, setConfigError] = useState<string | null>(null)
@@ -42,13 +74,22 @@ function App() {
     [OVERLAYS.stations]: true,
     [OVERLAYS.trajectories]: true,
   })
-  const [filters, setFilters] = useState<HotspotFilters>(() => ({
+  const [liveFilters, setLiveFilters] = useState<HotspotFilters>(() => ({
     start: shiftDate(todayUtc(), -1),
     end: todayUtc(),
     sources: [],
   }))
+  const [runFilters, setRunFilters] = useState<{ runId: number; filters: HotspotFilters } | null>(
+    null,
+  )
   const [selection, setSelection] = useState<Selection | null>(null)
   const [fitRequest, setFitRequest] = useState(0)
+  const [resetView, setResetView] = useState(0)
+  // Cambia al cerrar una corrida, para que el origen y el formulario vuelvan a empezar.
+  const [formKey, setFormKey] = useState(0)
+  const [historyQuery, setHistoryQuery] = useState<RunHistoryQuery>(EMPTY_HISTORY_QUERY)
+  const [historySize, setHistorySize] = useState(HISTORY_PAGE_SIZE)
+  const [attrHeight, setAttrHeight] = useState<number | null>(storedAttrHeight)
   const [focus, setFocus] = useState<FocusRequest | null>(null)
   // Última decisión del usuario sobre el panel de atributos, y para qué corrida.
   const [attributesToggle, setAttributesToggle] = useState<{
@@ -71,7 +112,7 @@ function App() {
       .config(controller.signal)
       .then((loaded) => {
         setConfig(loaded)
-        setFilters((current) => ({ ...current, sources: loaded.firms.default_sources }))
+        setLiveFilters((current) => ({ ...current, sources: loaded.firms.default_sources }))
       })
       .catch((error: unknown) => {
         if (!isAbortError(error)) setConfigError(errorMessage(error))
@@ -88,16 +129,49 @@ function App() {
     if (focusMap) setFocus((current) => ({ ...next, zoom: 9, key: (current?.key ?? 0) + 1 }))
   }
 
-  const hotspotsEnabled = overlays[OVERLAYS.hotspots] ?? true
-  const hotspots = useHotspots(bounds, filters, hotspotsEnabled, config)
   const stations = useStations()
-  const history = useReloadable(api.runs)
+  const loadHistory = useCallback(
+    (signal: AbortSignal) => api.runs({ ...historyQuery, page_size: historySize }, signal),
+    [historyQuery, historySize],
+  )
+  const history = useReloadable(loadHistory)
   const quota = useReloadable(api.quota)
+  const handleHistoryQuery = useCallback((query: RunHistoryQuery) => {
+    setHistoryQuery(query)
+    setHistorySize(HISTORY_PAGE_SIZE)
+  }, [])
 
   const tracking = useRunTracking(selection?.run.id ?? null)
   const currentRun = tracking.run ?? selection?.run ?? null
   const runStations = useRunStations(
     currentRun?.status === 'completed' && tracking.trajectories ? currentRun.id : null,
+  )
+  // Con una corrida completada abierta, la capa de focos muestra su periodo en lugar de los
+  // focos actuales; al cerrarla vuelven los actuales.
+  const openRunId = currentRun?.status === 'completed' ? currentRun.id : null
+  const runHotspots = useRunHotspots(openRunId)
+  const userRunFilters = runFilters?.runId === openRunId ? runFilters.filters : null
+  const hotspotFilters =
+    openRunId !== null && currentRun
+      ? (userRunFilters ??
+        runPeriodFilters(
+          currentRun,
+          runHotspots.data?.metadata.sources ?? [],
+          liveFilters.sources,
+        ))
+      : liveFilters
+  const setHotspotFilters = (next: HotspotFilters) => {
+    if (openRunId !== null) setRunFilters({ runId: openRunId, filters: next })
+    else setLiveFilters(next)
+  }
+  // Mientras se averiguan las fuentes de la corrida no se consulta con las equivocadas.
+  const waitingRunSources = openRunId !== null && !userRunFilters && runHotspots.loading
+  const hotspotsEnabled = overlays[OVERLAYS.hotspots] ?? true
+  const hotspots = useHotspots(
+    bounds,
+    hotspotFilters,
+    hotspotsEnabled && !waitingRunSources,
+    config,
   )
   const measurementsPending =
     runStations.data?.metadata.status === 'loading' ||
@@ -150,16 +224,27 @@ function App() {
     setOrigin({ lat: run.latitude, lng: run.longitude })
   }
 
-  function showHotspotsForRun(run: Run) {
-    const today = todayUtc()
-    const start = utcDateOf(run.period_start)
-    const end = utcDateOf(run.period_end)
-    setFilters((current) => ({
-      ...current,
-      start: start > today ? today : start,
-      end: end > today ? today : end,
-    }))
-    setFitRequest((n) => n + 1)
+  /** Cierra la corrida: el mapa, el origen, el formulario y los focos vuelven a como al entrar. */
+  function closeRun() {
+    setSelection(null)
+    setOrigin(null)
+    setNodeSelection(null)
+    setFilterState(null)
+    setRunFilters(null)
+    setAttributesToggle({ runId: null, open: false })
+    setFocus(null)
+    setFormKey((n) => n + 1)
+    setResetView((n) => n + 1)
+  }
+
+  function handleAttrResize(height: number | null) {
+    setAttrHeight(height)
+    try {
+      if (height === null) window.localStorage.removeItem(ATTR_HEIGHT_KEY)
+      else window.localStorage.setItem(ATTR_HEIGHT_KEY, String(Math.round(height)))
+    } catch {
+      // Sin almacenamiento del navegador la altura solo dura hasta recargar.
+    }
   }
 
   const trajectoryHeights = currentRun ? [...currentRun.heights_m].sort((a, b) => a - b) : []
@@ -180,6 +265,7 @@ function App() {
               Ubicación de origen <InfoTip label="origen">{HELP.origin}</InfoTip>
             </h2>
             <OriginPanel
+              key={formKey}
               origin={origin}
               place={originPlace}
               boundariesLoaded={boundariesLoaded}
@@ -192,6 +278,7 @@ function App() {
             <h2>Corrida HYSPLIT</h2>
             {config ? (
               <RunForm
+                key={formKey}
                 config={config}
                 origin={origin}
                 originLabel={origin ? placeLabel(originPlace) : null}
@@ -213,8 +300,9 @@ function App() {
                 message={selection?.message}
                 error={tracking.error}
                 hasTrajectories={tracking.trajectories !== null}
-                onUsePeriod={() => showHotspotsForRun(currentRun)}
+                runHotspots={runHotspots}
                 onZoom={() => setFitRequest((n) => n + 1)}
+                onClose={closeRun}
               />
             </section>
           )}
@@ -230,6 +318,9 @@ function App() {
               selectedId={currentRun?.id ?? null}
               onSelect={handleOpen}
               maxExportRuns={config?.exports.max_runs ?? 20}
+              query={historyQuery}
+              onQueryChange={handleHistoryQuery}
+              onLoadMore={() => setHistorySize((n) => n + HISTORY_PAGE_SIZE)}
             />
           </section>
 
@@ -238,8 +329,9 @@ function App() {
             {config ? (
               <HotspotPanel
                 config={config}
-                filters={filters}
-                onChange={setFilters}
+                filters={hotspotFilters}
+                onChange={setHotspotFilters}
+                runId={openRunId}
                 state={hotspots}
                 enabled={hotspotsEnabled}
               />
@@ -261,6 +353,7 @@ function App() {
             <MapView
               origin={origin}
               hotspots={hotspots.data && { data: hotspots.data, version: hotspots.version }}
+              runHotspots={runHotspots.data}
               stations={stations.data && { data: stations.data, version: stations.version }}
               trajectories={
                 tracking.trajectories && {
@@ -273,8 +366,9 @@ function App() {
               onSelectNode={handleSelectNode}
               trajectoryFilter={trajectoryFilter}
               fitRequest={fitRequest}
+              resetView={resetView}
               focus={focus}
-              layoutKey={attributesOpen ? 'attr-open' : 'attr-closed'}
+              layoutKey={attributesOpen ? `attr-open-${attrHeight ?? 'auto'}` : 'attr-closed'}
               onPickOrigin={(next) => pickOrigin(next, false)}
               onBoundsChange={setBounds}
               onOverlayToggle={handleOverlayToggle}
@@ -282,6 +376,7 @@ function App() {
             <Legend
               heights={tracking.trajectories ? trajectoryHeights : []}
               forecast={tracking.trajectories?.metadata.meteorology === 'forecast'}
+              runHotspots={runHotspots.data !== null}
             />
           </div>
           <AttributePanel
@@ -294,6 +389,8 @@ function App() {
             onSelectNode={handleSelectNode}
             filter={trajectoryFilter}
             onFilterChange={handleFilterChange}
+            height={attrHeight}
+            onResize={handleAttrResize}
             actions={
               currentRun?.status === 'completed' && (
                 <ExportLinks

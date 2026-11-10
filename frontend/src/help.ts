@@ -44,7 +44,15 @@ export const HELP = {
     'curso. Las consultas servidas desde la caché no consumen cuota.',
   hotspotDates:
     'Rango de fechas en UTC, como las registra FIRMS. Se muestran los focos del área visible ' +
-    'del mapa.',
+    'del mapa. Las exportaciones de cada corrida traen aparte los focos cercanos a la ' +
+    'trayectoria en las horas de la corrida, con la fuente adecuada para esas fechas.',
+  runHotspots:
+    'Focos de FIRMS a menos de la distancia configurada (25 km por defecto) de alguna ' +
+    'trayectoria, en las horas que cubre la corrida: los mismos que trae la capa focos de los ' +
+    'archivos exportados. Para cada satélite se usa el procesamiento estándar (SP) donde FIRMS ' +
+    'ya lo publicó y el casi tiempo real (NRT) después. La cercanía es un criterio espacial de ' +
+    'selección; no implica que el fuego haya influido en la masa de aire. Cada foco es el paso ' +
+    'de un satélite: un periodo sin focos no significa que no hubo fuego.',
   hotspotSources:
     'VIIRS (satélites S-NPP, NOAA-20 y NOAA-21; píxel de 375 m) y MODIS (Terra y Aqua; 1 km). ' +
     'NRT: casi tiempo real, para el periodo reciente. SP: procesamiento estándar, para fechas ' +

@@ -1,7 +1,15 @@
-import { useState } from 'react'
-import type { Paginated, Quota, Run } from '../api/types'
+import { useEffect, useState } from 'react'
+import type { Paginated, Quota, Run, RunHistoryQuery } from '../api/types'
+import { EMPTY_HISTORY_QUERY } from '../config'
 import { ExportFormatLinks } from './ExportLinks'
 import { formatColombia, formatUtc } from '../utils/time'
+
+/** Espera antes de buscar mientras se escribe el municipio. */
+const PLACE_DEBOUNCE_MS = 400
+
+function isQueryActive(query: RunHistoryQuery): boolean {
+  return Object.values(query).some((value) => value !== '')
+}
 
 interface RunHistoryProps {
   page: Paginated<Run> | null
@@ -10,6 +18,10 @@ interface RunHistoryProps {
   onSelect: (run: Run) => void
   /** Máximo de corridas en una exportación combinada (configuración del servidor). */
   maxExportRuns: number
+  query: RunHistoryQuery
+  onQueryChange: (query: RunHistoryQuery) => void
+  /** Pide las siguientes corridas (se suman a las ya mostradas). */
+  onLoadMore: () => void
 }
 
 /** Corridas elegidas para exportar juntas, con los enlaces de descarga. */
@@ -50,16 +62,99 @@ function CombinedExport({
   )
 }
 
-export function RunHistory({ page, error, selectedId, onSelect, maxExportRuns }: RunHistoryProps) {
-  const [checked, setChecked] = useState<number[]>([])
-  if (error) return <p className="alert alert-error">{error}</p>
-  if (!page) return <p className="hint">Cargando histórico…</p>
-  if (page.count === 0) return <p className="hint">Aún no hay corridas.</p>
+/** Filtros del histórico: fecha de inicio, dirección y municipio de origen. */
+function HistoryFilters({
+  query,
+  onChange,
+}: {
+  query: RunHistoryQuery
+  onChange: (query: RunHistoryQuery) => void
+}) {
+  const [place, setPlace] = useState(query.place)
 
-  // Solo corridas completadas y visibles en la página actual.
-  const completed = new Set(page.results.filter((r) => r.status === 'completed').map((r) => r.id))
-  const chosen = checked.filter((id) => completed.has(id))
-  const full = chosen.length >= maxExportRuns
+  // El municipio se busca cuando se deja de escribir.
+  useEffect(() => {
+    if (place === query.place) return
+    const timer = window.setTimeout(() => onChange({ ...query, place }), PLACE_DEBOUNCE_MS)
+    return () => window.clearTimeout(timer)
+  }, [place, query, onChange])
+
+  function clear() {
+    setPlace('')
+    onChange(EMPTY_HISTORY_QUERY)
+  }
+
+  return (
+    <div className="history-filters" role="search" aria-label="Filtrar el histórico">
+      <div className="field-row">
+        <label>
+          <span className="label-text">Inicio desde (UTC)</span>
+          <input
+            type="date"
+            value={query.start_from}
+            max={query.start_to || undefined}
+            onChange={(event) => onChange({ ...query, start_from: event.target.value })}
+          />
+        </label>
+        <label>
+          <span className="label-text">Hasta</span>
+          <input
+            type="date"
+            value={query.start_to}
+            min={query.start_from || undefined}
+            onChange={(event) => onChange({ ...query, start_to: event.target.value })}
+          />
+        </label>
+      </div>
+      <div className="field-row">
+        <label>
+          <span className="label-text">Dirección</span>
+          <select
+            value={query.direction}
+            onChange={(event) =>
+              onChange({ ...query, direction: event.target.value as RunHistoryQuery['direction'] })
+            }
+          >
+            <option value="">Todas</option>
+            <option value="backward">Retrotrayectoria</option>
+            <option value="forward">Hacia adelante</option>
+          </select>
+        </label>
+        <label>
+          <span className="label-text">Municipio de origen</span>
+          <input
+            type="search"
+            value={place}
+            placeholder="Ej.: bogota, boyaca"
+            onChange={(event) => setPlace(event.target.value)}
+          />
+        </label>
+      </div>
+      {(isQueryActive(query) || place !== '') && (
+        <button type="button" className="link-button" onClick={clear}>
+          Quitar filtros
+        </button>
+      )}
+    </div>
+  )
+}
+
+function placeOf(run: Run): string {
+  return run.origin_place ?? `${run.latitude.toFixed(2)}, ${run.longitude.toFixed(2)}`
+}
+
+export function RunHistory({
+  page,
+  error,
+  selectedId,
+  onSelect,
+  maxExportRuns,
+  query,
+  onQueryChange,
+  onLoadMore,
+}: RunHistoryProps) {
+  const [checked, setChecked] = useState<number[]>([])
+  const filtered = isQueryActive(query)
 
   function toggle(id: number) {
     setChecked((current) =>
@@ -67,48 +162,83 @@ export function RunHistory({ page, error, selectedId, onSelect, maxExportRuns }:
     )
   }
 
+  let body
+  if (error) {
+    body = <p className="alert alert-error">{error}</p>
+  } else if (!page) {
+    body = <p className="hint">Cargando histórico…</p>
+  } else if (page.count === 0) {
+    body = (
+      <p className="hint">
+        {filtered ? 'Ninguna corrida coincide con los filtros.' : 'Aún no hay corridas.'}
+      </p>
+    )
+  } else {
+    // Solo corridas completadas y visibles en la lista.
+    const completed = new Set(
+      page.results.filter((r) => r.status === 'completed').map((r) => r.id),
+    )
+    const chosen = checked.filter((id) => completed.has(id))
+    const full = chosen.length >= maxExportRuns
+    body = (
+      <>
+        <p className="hint" aria-live="polite">
+          {page.count} {page.count === 1 ? 'corrida' : 'corridas'}
+          {filtered ? ' con estos filtros' : ' guardadas'}
+          {page.count > page.results.length &&
+            ` · se muestran las ${page.results.length} más recientes`}
+          .
+        </p>
+        <ul className="run-list">
+          {page.results.map((run) => (
+            <li key={run.id} className={run.id === selectedId ? 'selected' : undefined}>
+              <input
+                type="checkbox"
+                className="run-check"
+                aria-label={`Incluir la corrida #${run.id} en la exportación combinada`}
+                title={
+                  run.status !== 'completed'
+                    ? 'Solo se exportan corridas completadas'
+                    : 'Incluir en la exportación combinada'
+                }
+                checked={chosen.includes(run.id)}
+                disabled={run.status !== 'completed' || (full && !chosen.includes(run.id))}
+                onChange={() => toggle(run.id)}
+              />
+              <span className="run-summary">
+                <span>
+                  #{run.id} · {run.direction === 'backward' ? 'Retro' : 'Adelante'} ·{' '}
+                  {run.dataset} · {formatUtc(run.start_time)}
+                </span>
+                <small>
+                  {placeOf(run)} · {run.heights_m.join('/')} m · {run.duration_hours} h ·{' '}
+                  {run.status_display}
+                  {run.meteorology === 'forecast' && ' · pronóstico'}
+                  {run.simulated && ' · simulada'}
+                </small>
+              </span>
+              <button type="button" className="button-secondary" onClick={() => onSelect(run)}>
+                Abrir
+              </button>
+            </li>
+          ))}
+          {page.next && (
+            <li className="run-list-more">
+              <button type="button" className="button-secondary" onClick={onLoadMore}>
+                Cargar más ({page.count - page.results.length} restantes)
+              </button>
+            </li>
+          )}
+        </ul>
+        <CombinedExport ids={chosen} max={maxExportRuns} onClear={() => setChecked([])} />
+      </>
+    )
+  }
+
   return (
     <>
-      <p className="hint">
-        {page.count} corridas guardadas
-        {page.count > page.results.length && ` (se muestran las ${page.results.length} más recientes)`}
-        .
-      </p>
-      <ul className="run-list">
-        {page.results.map((run) => (
-          <li key={run.id} className={run.id === selectedId ? 'selected' : undefined}>
-            <input
-              type="checkbox"
-              className="run-check"
-              aria-label={`Incluir la corrida #${run.id} en la exportación combinada`}
-              title={
-                run.status !== 'completed'
-                  ? 'Solo se exportan corridas completadas'
-                  : 'Incluir en la exportación combinada'
-              }
-              checked={chosen.includes(run.id)}
-              disabled={run.status !== 'completed' || (full && !chosen.includes(run.id))}
-              onChange={() => toggle(run.id)}
-            />
-            <span className="run-summary">
-              <span>
-                #{run.id} · {run.direction === 'backward' ? 'Retro' : 'Adelante'} ·{' '}
-                {run.dataset} · {formatUtc(run.start_time)}
-              </span>
-              <small>
-                {run.latitude.toFixed(2)}, {run.longitude.toFixed(2)} · {run.heights_m.join('/')} m
-                · {run.duration_hours} h · {run.status_display}
-                {run.meteorology === 'forecast' && ' · pronóstico'}
-                {run.simulated && ' · simulada'}
-              </small>
-            </span>
-            <button type="button" className="button-secondary" onClick={() => onSelect(run)}>
-              Abrir
-            </button>
-          </li>
-        ))}
-      </ul>
-      <CombinedExport ids={chosen} max={maxExportRuns} onClear={() => setChecked([])} />
+      <HistoryFilters query={query} onChange={onQueryChange} />
+      {body}
     </>
   )
 }
