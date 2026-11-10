@@ -8,6 +8,7 @@ import type {
   Run,
   RunRequest,
   RunRequestResponse,
+  RunStationCollection,
   StationCollection,
   TrajectoryCollection,
 } from './types'
@@ -43,6 +44,9 @@ export const api = {
 
   trajectories: (id: number, signal?: AbortSignal) =>
     apiFetch<TrajectoryCollection>(`/runs/${id}/trajectories/`, { signal }),
+
+  runStations: (id: number, signal?: AbortSignal) =>
+    apiFetch<RunStationCollection>(`/runs/${id}/stations/`, { signal }),
 
   quota: (signal?: AbortSignal) => apiFetch<Quota>('/hysplit/quota/', { signal }),
 

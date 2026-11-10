@@ -19,8 +19,8 @@ flowchart TD
     Q --> H[READY Web API: HYSPLIT / NOAA]
     Q --> FI[API FIRMS / NASA]
     Q --> D
-    BT[Celery Beat: tareas programadas] --> SC[Herramienta de scraping SISAIRE]
-    SC --> SI[Portal web SISAIRE / IDEAM]
+    BT[Celery Beat: tareas programadas] --> SC[Sincronización de estaciones SISAIRE]
+    SC --> SI[Capa de estaciones del IDEAM: ArcGIS REST]
     SC --> D
     B --> D
     B --> S[Almacenamiento de archivos: .shp .kmz .tif]
@@ -36,7 +36,7 @@ flowchart TD
 4. Si no existe, se encola una tarea en Celery y el frontend muestra el estado de la solicitud (en cola, calculando, completada o con error).
 5. La tarea envía la solicitud a la READY Web API, consulta periódicamente su estado y descarga el resultado cuando está listo.
 6. El backend procesa la salida (geometrías de la trayectoria), la cruza con los límites administrativos del DANE y la guarda en la base de datos.
-7. El backend consulta los focos de calor de FIRMS para el rango de fechas y la región de la trayectoria, y recupera las estaciones SISAIRE almacenadas en la base de datos, que son actualizadas de forma programada por la herramienta de scraping.
+7. El backend consulta los focos de calor de FIRMS para el rango de fechas y la región de la trayectoria, y recupera las estaciones SISAIRE almacenadas en la base de datos, que se actualizan de forma programada desde la capa oficial de estaciones del IDEAM (ver 6.13).
 8. El frontend renderiza las capas de forma independiente y permite explorarlas, reabrirlas desde el histórico o exportarlas.
 
 ## 6.2. Entradas, procesos y salidas
@@ -48,7 +48,7 @@ flowchart TD
 | Altura o alturas de inicio (hasta tres por corrida, según la API) | Descarga y lectura de los resultados de HYSPLIT | Listado de departamentos y municipios atravesados por la trayectoria |
 | Dataset meteorológico (GFS, GFS 0.25° o GDAS1 según la fecha) | Cruce espacial de la trayectoria con los límites administrativos del DANE | Capa de focos de calor FIRMS en el rango de fechas y la región consultados |
 | Selección de capas a visualizar | Consulta a FIRMS por área y rango de fechas | Capa de estaciones SISAIRE |
-| Datos de estaciones SISAIRE obtenidos del portal web del SISAIRE mediante la herramienta de scraping | Ejecución programada del scraping; validación, normalización y carga de estaciones a la base de datos | Histórico de corridas para reapertura y comparación en el mapa |
+| Estaciones SISAIRE de la capa pública "Estaciones Calidad del Aire" del IDEAM (servicio ArcGIS REST) | Sincronización programada; validación, normalización y carga de estaciones a la base de datos | Histórico de corridas para reapertura y comparación en el mapa |
 | Límites administrativos oficiales del DANE | Conversión y empaquetado de resultados | Archivos .shp, .kmz y .tif con tabla de atributos completa |
 
 *Tabla 1. Entradas, procesos y salidas del sistema. Elaboración propia.*
@@ -63,13 +63,14 @@ flowchart TD
 | RF4 | Mostrar las trayectorias en un mapa interactivo y desplegar, al seleccionar un nodo, su fecha, hora, altitud y coordenadas. |
 | RF5 | Identificar y listar los departamentos y municipios atravesados por una trayectoria, mediante el cruce con los límites del DANE. |
 | RF6 | Mostrar los focos de calor de FIRMS para el rango de fechas y la región de la consulta. |
-| RF7 | Mostrar la ubicación de las estaciones SISAIRE obtenidas mediante la herramienta de scraping. |
+| RF7 | Mostrar la ubicación de las estaciones SISAIRE obtenidas de la capa oficial de estaciones del IDEAM. |
 | RF8 | Permitir activar, desactivar y superponer las capas de forma independiente. |
 | RF9 | Almacenar cada consulta resuelta, evitando repetir llamadas a la API, y mantener un histórico que permita reabrir y comparar corridas en el mapa. |
 | RF10 | Informar al usuario el estado de cada solicitud asíncrona (en cola, calculando, completada o con error). |
 | RF11 | Exportar los resultados en formatos .shp, .kmz y .tif conservando la tabla de atributos (parámetros de entrada, coordenadas, tiempos y altitudes). |
-| RF12 | Registrar cada llamada a servicios externos y cada ejecución del scraping de SISAIRE (servicio, fecha, estado) para trazabilidad y control del consumo de la cuota diaria. |
-| RF13 | Ejecutar de forma programada la herramienta de scraping de SISAIRE, validar y normalizar las estaciones obtenidas y registrar el resultado de cada ejecución, conservando la última carga válida ante una falla. |
+| RF12 | Registrar cada llamada a servicios externos y cada sincronización de estaciones SISAIRE (servicio, fecha, estado) para trazabilidad y control del consumo de la cuota diaria. |
+| RF13 | Ejecutar de forma programada la sincronización de estaciones SISAIRE, validar y normalizar las estaciones obtenidas y registrar el resultado de cada ejecución, conservando la última carga válida ante una falla. |
+| RF14 | Mostrar y exportar, para cada corrida, las mediciones horarias de contaminantes criterio (PM10, PM2.5, O3, NO2, SO2 y CO) de las estaciones SISAIRE cercanas a la trayectoria, en las horas que cubre la corrida, tal como las publica SISAIRE (ver 6.13). |
 
 *Tabla 2. Requisitos funcionales. Elaboración propia.*
 
@@ -100,8 +101,8 @@ Por decisión de alcance acordada con el IDEAM, el sistema no realiza análisis 
 | Servidor web | Nginx | Entrega del frontend, proxy inverso hacia la API y HTTPS | Ligero y estándar para servir aplicaciones desacopladas |
 | Backend | Python + Django + Django REST Framework | API REST, lógica de negocio, orquestación de servicios externos y administración | Framework maduro con autenticación, migraciones y panel de administración incluidos |
 | Datos geoespaciales | GeoDjango sobre PostgreSQL + PostGIS | Almacenamiento de corridas, estaciones y límites DANE; consultas espaciales | Consultas espaciales nativas (intersección, distancia) desde el ORM |
-| Tareas asíncronas | Celery + Redis | Ciclo de solicitud, seguimiento y descarga de HYSPLIT; consultas a FIRMS; ejecución programada del scraping de SISAIRE | Evita bloquear al usuario y centraliza el control de la cuota |
-| Obtención de datos SISAIRE | Herramienta de scraping existente (repositorio), integrada como tarea programada con Celery Beat | Obtención periódica de las estaciones SISAIRE desde el portal web del IDEAM | SISAIRE no ofrece API pública; reutilizar una herramienta ya desarrollada reduce el esfuerzo de desarrollo |
+| Tareas asíncronas | Celery + Redis | Ciclo de solicitud, seguimiento y descarga de HYSPLIT; consultas a FIRMS; sincronización programada de estaciones SISAIRE | Evita bloquear al usuario y centraliza el control de la cuota |
+| Obtención de datos SISAIRE | Consulta a la capa pública "Estaciones Calidad del Aire" del ArcGIS Enterprise del IDEAM (API REST), como tarea programada con Celery Beat | Obtención periódica de las estaciones SISAIRE con coordenadas, municipio, departamento, tipo y variables medidas | Es la fuente oficial que alimenta el mapa del portal SISAIRE; es pública, estable y no requiere scraping ni navegador (ver 6.13) |
 | Procesamiento geoespacial | GDAL, GeoPandas y Rasterio | Conversión a .shp, .kmz y .tif; operaciones vectoriales | Herramientas estándar, compatibles con ArcGIS y QGIS |
 | Almacenamiento de archivos | Disco local o MinIO | Archivos exportados disponibles para descarga | A definir con el equipo de infraestructura del IDEAM |
 | Servidor de aplicación | Gunicorn | Ejecución de Django en producción detrás de Nginx | Despliegue estándar de aplicaciones Django |
@@ -111,7 +112,7 @@ Por decisión de alcance acordada con el IDEAM, el sistema no realiza análisis 
 
 ### Decisión de usar Django en el backend
 
-Se selecciona Django porque su extensión GeoDjango integra de forma nativa las operaciones espaciales sobre PostGIS que requiere el sistema (cruce de trayectorias con límites del DANE y consulta de estaciones y focos cercanos). Además, su panel de administración permite revisar y corregir manualmente las estaciones SISAIRE obtenidas por scraping sin desarrollo adicional, y su sistema de autenticación y migraciones reduce el esfuerzo de mantenimiento. La naturaleza asíncrona de la integración con NOAA no depende del framework web, ya que se delega a Celery.
+Se selecciona Django porque su extensión GeoDjango integra de forma nativa las operaciones espaciales sobre PostGIS que requiere el sistema (cruce de trayectorias con límites del DANE y consulta de estaciones y focos cercanos). Además, su panel de administración permite revisar manualmente las estaciones SISAIRE sincronizadas sin desarrollo adicional, y su sistema de autenticación y migraciones reduce el esfuerzo de mantenimiento. La naturaleza asíncrona de la integración con NOAA no depende del framework web, ya que se delega a Celery.
 
 ## 6.6. Diseño del motor de caché
 
@@ -131,12 +132,14 @@ La caché es el componente que permite operar dentro de la restricción de 250 p
 | Trayectoria | Línea resultante por cada altura solicitada | corrida, altura | Línea |
 | PuntoTrayectoria | Nodo de la trayectoria en un instante | trayectoria, fecha y hora, altitud | Punto |
 | DivisionAdministrativa | Departamentos y municipios oficiales del DANE | código DANE, nombre, nivel | Polígono |
-| EstacionSISAIRE | Estaciones obtenidas del portal SISAIRE mediante scraping | código, nombre, municipio, estado, fecha de última actualización | Punto |
+| EstacionSISAIRE | Estaciones de la capa oficial de estaciones del IDEAM | código, nombre, municipio (y código DANE), departamento, tipo (fija o indicativa), variables que mide, sistema de vigilancia, enlace a la ficha técnica | Punto |
+| MedicionSISAIRE | Medición horaria de un contaminante en una estación | estación, contaminante, inicio y fin (UTC), valor, unidad, fuente (datos.gov.co o portal SISAIRE) | No aplica |
+| CoberturaMediciones | Día ya consultado por estación, para no repetir consultas | estación, día, fuente, fecha de consulta | No aplica |
 | FocoCalor | Detecciones de FIRMS consultadas | fecha y hora, instrumento, nivel de confianza | Punto |
 | Exportacion | Archivos generados para descarga | corrida, formato, ruta, fecha | No aplica |
 | RegistroAPI | Auditoría de llamadas a servicios externos | servicio, estado de la respuesta, fecha, corrida asociada | No aplica |
 
-*Tabla 5. Entidades principales del modelo de datos (versión preliminar, sujeta a la estructura de datos que entregue la herramienta de scraping). Elaboración propia.*
+*Tabla 5. Entidades principales del modelo de datos (versión preliminar). Elaboración propia.*
 
 ## 6.8. Restricciones técnicas y de datos
 
@@ -145,8 +148,8 @@ La caché es el componente que permite operar dentro de la restricción de 250 p
 - **Resolución meteorológica:** para Colombia, los datasets disponibles en la API son globales (GFS, GFS 0.25° y GDAS1); los de mayor resolución cubren únicamente Estados Unidos. Esto limita la precisión local de las trayectorias.
 - **Alcance temporal de los modelos:** las trayectorias admiten hasta 120 horas de duración y las corridas de dispersión hasta 24 horas.
 - **Formato ráster:** la API no entrega .tif de forma directa; este formato solo puede obtenerse a partir de corridas de dispersión, procesando su salida de concentración.
-- **Datos de SISAIRE:** no existe una API pública; los datos se obtienen mediante una herramienta de scraping ya desarrollada, por lo que el sistema depende de la estructura y la disponibilidad del portal web del SISAIRE y del correcto funcionamiento de dicha herramienta.
-- **Infraestructura del IDEAM:** el servidor requiere salida a internet hacia los servicios de NOAA, NASA y el portal web del SISAIRE.
+- **Datos de SISAIRE:** el portal SISAIRE no ofrece una API de datos, pero las estaciones se publican en una capa pública del ArcGIS Enterprise del IDEAM, que es la fuente usada (ver 6.13). El sistema depende de la disponibilidad de ese servicio y de que conserve su estructura de campos. La capa no informa el estado de operación ni mediciones. Las mediciones de los años cerrados se publican en datos.gov.co (actualización anual); las del año en curso solo están en el formulario del portal SISAIRE, sin API (confirmado por el IDEAM), por lo que se obtienen automatizando ese formulario.
+- **Infraestructura del IDEAM:** el servidor requiere salida a internet hacia los servicios de NOAA, NASA, el servicio geográfico del IDEAM, datos.gov.co y el portal web del SISAIRE.
 - **Alcance semestral:** el desarrollo se limita a los módulos de la Fase 1 acordada.
 
 ## 6.9. Normas y regulaciones aplicables
@@ -159,7 +162,7 @@ La caché es el componente que permite operar dentro de la restricción de 250 p
 | Políticas de Gobierno Digital e interoperabilidad | Orientan el uso de formatos y estándares abiertos (GeoJSON, Shapefile, KMZ y GeoTIFF). |
 | Términos de uso de la READY Web API (NOAA/ARL) | El acceso se realiza con credenciales institucionales del IDEAM; debe revisarse si la publicación o redistribución de resultados requiere autorización. |
 | Condiciones de uso de datos FIRMS (NASA) | Los datos se consumen con la clave de acceso (MAP\_KEY) y deben citarse sus fuentes. |
-| Condiciones de uso del portal SISAIRE y licencia de la herramienta de scraping | La obtención automatizada de datos debe hacerse de forma responsable (frecuencia moderada, sin afectar la disponibilidad del portal) y con conocimiento del IDEAM; debe revisarse la licencia del repositorio utilizado. |
+| Condiciones de uso de los servicios geográficos del IDEAM | La capa de estaciones se consulta de forma responsable (una vez al día por defecto) y con conocimiento del IDEAM, citando la fuente (SISAIRE – IDEAM). La descarga de mediciones del año en curso desde el portal SISAIRE se hace con conocimiento del IDEAM, solo bajo demanda (por corrida), con pausas entre peticiones y una sola descarga a la vez. Las mediciones de datos.gov.co se usan bajo su licencia (CC BY-SA 4.0) citando al IDEAM como fuente. |
 | Cláusulas del Project Charter | La cláusula de propiedad intelectual establece que el software tendrá carácter académico y de acceso abierto; las de dependencia de NOAA y limitación de responsabilidad establecen el carácter informativo de la herramienta. |
 | ISO/IEC 25010:2011 | Referencia de calidad (fiabilidad, usabilidad, mantenibilidad) para las pruebas del sistema. |
 
@@ -171,8 +174,9 @@ La caché es el componente que permite operar dentro de la restricción de 250 p
 | --- | --- | --- | --- |
 | Indisponibilidad o cambios en la API de NOAA | Media | Alta | Caché e histórico siempre disponibles; reintentos espaciados; mensajes de estado claros; documentación de la versión de la API utilizada |
 | Agotamiento de la cuota diaria | Media | Alta | Caché, deduplicación de solicitudes, seguimiento de estado con intervalos crecientes y límite de corridas nuevas por usuario |
-| Cambios en la estructura del portal SISAIRE o fallas de la herramienta de scraping | Media | Alta | Aislar el scraper en un módulo independiente con validación de la estructura obtenida; conservar la última carga válida de estaciones; documentar el procedimiento de actualización |
-| Dependencia de una herramienta existente cuyo mantenimiento y licencia no están garantizados | Media | Media | Revisar la licencia y el estado del repositorio; fijar una versión; cubrir el módulo con pruebas automatizadas |
+| Cambios en la capa de estaciones del IDEAM (URL, campos o permisos) o indisponibilidad del servicio | Baja | Media | Proveedor aislado tras la interfaz `SisaireProvider`; URL configurable; validación del lote completo; conservación de la última carga válida; pruebas con una respuesta real guardada |
+| Cambios en el formulario del portal SISAIRE que impidan descargar las mediciones del año en curso | Media | Media | Módulo aislado con los pasos del formulario en un solo archivo; detección explícita de respuestas inesperadas (no se confunden con "sin datos"); mensaje de error visible; se conservan las mediciones ya descargadas; pruebas con respuestas reales guardadas |
+| Diferencia de zona horaria entre SISAIRE (hora local) y HYSPLIT (UTC) | Baja | Alta | Conversión explícita a UTC; ambas horas en la exportación; confirmar con el IDEAM que SISAIRE publica en hora local |
 | Demora en la obtención de credenciales de NOAA | Media | Media | Gestionar la solicitud de forma institucional desde la primera semana |
 | Resolución espacial limitada de los datos meteorológicos | Alta | Media | Mostrar el dataset utilizado en cada corrida y documentar la limitación |
 | Complejidad de la exportación a .tif | Media | Media | Priorizar .shp y .kmz; implementar .tif al final y solo para corridas de dispersión |
@@ -191,7 +195,7 @@ El sistema se considerará aceptado cuando cumpla simultáneamente los siguiente
 3. **Eficiencia de caché:** repetir una consulta ya resuelta no genera llamadas a la API de NOAA, lo cual se verifica en el registro de llamadas.
 4. **Capas de datos:** los focos de calor FIRMS y las estaciones SISAIRE mostrados coinciden con sus fuentes para el mismo rango de fechas y región.
 5. **Exportación:** el 100 % de los archivos .shp, .kmz y .tif generados se abre sin errores en ArcGIS y QGIS, con sistema de referencia correcto y atributos completos.
-6. **Tolerancia a fallos:** ante la indisponibilidad simulada de NOAA o una falla del scraping de SISAIRE, el sistema informa el estado y continúa sirviendo consultas y estaciones almacenadas.
+6. **Tolerancia a fallos:** ante la indisponibilidad simulada de NOAA o una falla en la sincronización de estaciones SISAIRE, el sistema informa el estado y continúa sirviendo consultas y estaciones almacenadas.
 7. **Usabilidad:** personal de la Subdirección de Estudios Ambientales del IDEAM completa una consulta, la visualización de capas y una exportación sin asistencia.
 8. **Despliegue:** el sistema se levanta completo en el servidor de pruebas del IDEAM mediante docker-compose.
 
@@ -204,5 +208,62 @@ Requisitos a coordinar con el equipo de infraestructura del IDEAM:
 - Docker y Docker Compose instalados en el servidor.
 - Definición del acceso: intranet o internet público.
 - Dominio o subdominio interno y certificado SSL.
-- Salida a internet habilitada hacia los servicios de NOAA, NASA y el portal web del SISAIRE.
+- Salida a internet habilitada hacia los servicios de NOAA, NASA y el servicio geográfico del IDEAM (`gis.ideam.gov.co`).
 - Espacio en disco para la base de datos, el histórico de corridas y los archivos exportados.
+
+## 6.13. Registro de cambios al diseño
+
+### Cambio de la fuente de estaciones SISAIRE (noviembre de 2026)
+
+**Diseño original.** Las estaciones SISAIRE se obtendrían con una herramienta de scraping ya desarrollada por terceros, ejecutada como tarea programada sobre el portal web del SISAIRE (secciones 6.1, 6.5 y RF7, RF13).
+
+**Qué se encontró al revisar la herramienta.** Al recibir el repositorio (proyecto "Air Quality Alerts Bogotá") y analizarlo, se identificaron faltantes que impedían usarlo para el requisito RF7:
+
+- **No obtiene el catálogo de estaciones.** El scraper descarga mediciones horarias (estación, fecha y valor de un contaminante) de una lista de estaciones que hay que conocer de antemano. Su salida no trae coordenadas, municipio ni estado, que es lo que Air Tracker necesita para ubicar las estaciones en el mapa.
+- **Cobertura parcial.** Las coordenadas que usa provienen de un archivo estático de 45 estaciones de la red de la CAR (Cundinamarca), generado manualmente; una de ellas tiene un error de ubicación de unos 80 km.
+- **Sin licencia.** El repositorio no incluye licencia, lo que impide incorporar su código a un proyecto de código abierto sin autorización del autor.
+- **Alcance incompatible.** Incluye un motor de alertas (niveles de prevención, alerta y emergencia) que contradice la decisión del IDEAM de no emitir diagnósticos automáticos.
+- **Costo técnico alto.** Automatiza un navegador completo (Playwright y Chromium, de 1 a 2 GB adicionales) con selectores del formulario fijados en el código, frágiles ante cambios del portal.
+
+**Fuente directa encontrada.** Al revisar el portal se identificó que su mapa de estaciones se alimenta de la capa "Estaciones Calidad del Aire" del ArcGIS Enterprise del IDEAM (`https://gis.ideam.gov.co/gis/rest/services/aplicaciones/Capas_Ideam_Consulta/FeatureServer/0`). La consulta de verificación del 8 de noviembre de 2026 mostró que:
+
+- es **pública** (no requiere credenciales) y se consulta con la API REST estándar de ArcGIS;
+- trae **320 estaciones** de 21 departamentos, sin códigos repetidos ni coordenadas fuera de Colombia;
+- incluye código de estación (el mismo del portal SISAIRE), nombre, municipio y departamento con códigos DANE, tipo (fija o indicativa), variables medidas, sistema de vigilancia y enlace a la ficha técnica;
+- es la misma información que el IDEAM publica en el mapa oficial del SISAIRE.
+
+**Decisión.** Se reemplaza la herramienta de scraping por la consulta directa a esa capa (proveedor `ArcgisSisaireProvider`, `SISAIRE_MODE=arcgis`). Se conserva el resto del diseño: sincronización programada con Celery Beat, validación del lote completo, conservación de la última carga válida y registro de cada ejecución. El detalle de implementación está en `docs/decisiones-tecnicas.md`, sección 9.
+
+**Ventajas.** Cobertura nacional en lugar de una sola red; fuente oficial y estable en lugar de la estructura HTML del portal; sin dependencias nuevas ni navegador; sin problemas de licencia; sin componentes de diagnóstico.
+
+**Limitaciones y pendientes.**
+
+- La capa no informa el estado de operación de cada estación ni la fecha de su última actualización.
+- El formulario de consultas del portal lista 835 estaciones; 515 de ellas no están en la capa (presumiblemente históricas o inactivas). Debe confirmarse con el IDEAM.
+- Las **mediciones** no están en la capa; se incorporaron después (ver el siguiente cambio).
+
+### Incorporación de las mediciones SISAIRE (noviembre de 2026)
+
+**Necesidad.** Para interpretar una corrida, el usuario experto necesita las mediciones de las estaciones cercanas durante las horas que cubre la trayectoria, no las del momento de la consulta: una retrotrayectoria de hace semanas se compara con lo que se midió entonces. Además, los archivos exportados deben llevar esas mediciones junto con la trayectoria (RF14).
+
+**Fuentes, verificadas el 9 de noviembre de 2026.**
+
+| Periodo | Fuente | Acceso |
+| --- | --- | --- |
+| Años cerrados (hoy 2020–2025) | Conjunto "Calidad del Aire en Colombia" (`g4t8-zkc3`), publicado por la Subdirección de Estudios Ambientales del IDEAM en datos.gov.co; actualización anual | API REST (Socrata), pública |
+| Año en curso | Formulario de consultas del portal SISAIRE | Sin API: el IDEAM confirmó que no hay otra vía; se automatiza el formulario con peticiones HTTP, sin navegador |
+
+Las dos fuentes son la misma base: para la estación CAJICA - UMNG, PM2.5, 1 y 2 de diciembre de 2025, las 48 horas coinciden exactamente. El límite entre ambas se detecta solo (último día publicado en datos.gov.co), así que cuando el IDEAM publique un año nuevo, esos días pasan a la API sin cambios en el código.
+
+**Por qué no la herramienta de scraping recibida.** Además de los faltantes ya descritos (sin licencia, motor de alertas fuera de alcance), dependía de Playwright y Chromium. La prueba realizada mostró que el formulario se puede reproducir con peticiones HTTP (5 por consulta), sin navegador ni dependencias nuevas.
+
+**Decisiones acordadas con el equipo.**
+
+- **Estaciones:** las vigentes a menos de 25 km (configurable) de alguna trayectoria de la corrida. Es un criterio espacial de selección, no una atribución causal.
+- **Periodo:** las horas que cubre la corrida (hacia atrás desde el inicio en una retrotrayectoria, hacia adelante en una directa), sin pasar de la hora actual.
+- **Variables:** contaminantes criterio (PM10, PM2.5, O3, NO2, SO2 y CO), según lo que mida cada estación.
+- **Exportación:** capa de estaciones (puntos) y tabla de mediciones (una fila por hora, estación y contaminante) unidas por el código de estación. Los valores se entregan tal como los publica SISAIRE, sin promedios ni indicadores calculados.
+
+**Pendiente con el IDEAM.** Confirmar que SISAIRE publica las horas en hora local de Colombia (UTC−5). El sistema lo asume, convierte a UTC para compararlas con HYSPLIT y conserva la hora local en la exportación.
+
+El detalle de implementación está en `docs/decisiones-tecnicas.md`, sección 16.

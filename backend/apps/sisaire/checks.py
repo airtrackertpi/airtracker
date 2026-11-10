@@ -10,16 +10,16 @@ def check_sisaire_mode(app_configs, **kwargs) -> list[checks.CheckMessage]:
         return [
             checks.Error(
                 f"SISAIRE_MODE inválido: {settings.SISAIRE_MODE!r}.",
-                hint="Use 'fixture' (datos de ejemplo) o 'scraper'.",
+                hint="Use 'arcgis' (capa oficial del IDEAM) o 'fixture' (datos de ejemplo).",
                 id="sisaire.E001",
             )
         ]
-    if settings.SISAIRE_MODE == "scraper":
+    if settings.SISAIRE_MODE == "arcgis" and not settings.SISAIRE_ARCGIS_LAYER_URL:
         return [
-            checks.Warning(
-                "SISAIRE_MODE=scraper, pero el scraper aún no está integrado.",
-                hint="Las sincronizaciones fallarán y se conservará la última carga válida.",
-                id="sisaire.W001",
+            checks.Error(
+                "SISAIRE_MODE=arcgis, pero SISAIRE_ARCGIS_LAYER_URL está vacía.",
+                hint="Indique la URL de la capa de estaciones (ver .env.example).",
+                id="sisaire.E002",
             )
         ]
     return []

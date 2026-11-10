@@ -1,4 +1,5 @@
 from django.contrib.gis.geos import Polygon
+from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -6,6 +7,12 @@ from rest_framework.views import APIView
 
 from apps.core import geojson
 from apps.core.geo import BBox
+from apps.hysplit.models import Run
+from apps.sisaire.measurements.services import (
+    measurements_payload,
+    request_run_measurements,
+    run_measurements,
+)
 from apps.sisaire.models import SisaireStation
 from apps.sisaire.services import last_successful_sync
 
@@ -32,8 +39,13 @@ class StationListView(APIView):
                     "code": station.code,
                     "name": station.name,
                     "municipality": station.municipality,
+                    "municipality_code": station.municipality_code,
                     "department": station.department,
                     "status": station.status,
+                    "station_type": station.station_type,
+                    "variables": station.variables,
+                    "network": station.network,
+                    "detail_url": station.detail_url,
                     "last_updated": geojson.utc_iso(station.last_updated),
                     "source": station.source,
                 },
@@ -53,3 +65,18 @@ class StationListView(APIView):
                 },
             )
         )
+
+
+class RunStationsView(APIView):
+    """Estaciones cercanas a una corrida con sus mediciones horarias del periodo.
+
+    Si faltan mediciones, encola su descarga y responde con lo disponible y el
+    estado ("loading"); el cliente vuelve a consultar hasta "complete" o "error".
+    """
+
+    def get(self, request: Request, pk: int) -> Response:
+        run = get_object_or_404(Run, pk=pk)
+        if run.status != Run.Status.COMPLETED:
+            return Response({"detail": "La corrida aún no tiene resultados."}, status=409)
+        request_run_measurements(run)
+        return Response(measurements_payload(run_measurements(run)))

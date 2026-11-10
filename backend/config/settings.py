@@ -197,8 +197,36 @@ FIRMS_TIMEOUT_SECONDS = env_int("FIRMS_TIMEOUT_SECONDS", 60)
 
 # --- SISAIRE (IDEAM) -----------------------------------------------------------
 
-SISAIRE_MODE = env_str("SISAIRE_MODE", "fixture").lower()
+# arcgis: capa oficial de estaciones del IDEAM. fixture: estaciones de ejemplo.
+SISAIRE_MODE = env_str("SISAIRE_MODE", "arcgis").lower()
+SISAIRE_ARCGIS_LAYER_URL = env_str(
+    "SISAIRE_ARCGIS_LAYER_URL",
+    "https://gis.ideam.gov.co/gis/rest/services/aplicaciones/Capas_Ideam_Consulta/FeatureServer/0",
+)
+SISAIRE_TIMEOUT_SECONDS = env_int("SISAIRE_TIMEOUT_SECONDS", 60)
 SISAIRE_SYNC_INTERVAL = timedelta(hours=env_int("SISAIRE_SYNC_INTERVAL_HOURS", 24))
+
+# Mediciones de las estaciones cercanas a cada corrida (ver decisiones-tecnicas.md, 16).
+SISAIRE_STATION_BUFFER_KM = env_float("SISAIRE_STATION_BUFFER_KM", 25.0)
+SISAIRE_POLLUTANTS = tuple(
+    item.strip()
+    for item in env_str("SISAIRE_POLLUTANTS", "PM10,PM2.5,O3,NO2,SO2,CO").split(",")
+    if item.strip()
+)
+# Años cerrados: conjunto "Calidad del Aire en Colombia" del IDEAM en datos.gov.co.
+SISAIRE_OPEN_DATA_URL = env_str(
+    "SISAIRE_OPEN_DATA_URL", "https://www.datos.gov.co/resource/g4t8-zkc3.json"
+)
+# Año en curso: formulario de consultas del portal SISAIRE (sin API).
+SISAIRE_PORTAL_URL = env_str("SISAIRE_PORTAL_URL", "https://sisaire.ideam.gov.co")
+SISAIRE_PORTAL_PAUSE_SECONDS = env_float("SISAIRE_PORTAL_PAUSE_SECONDS", 1.0)
+SISAIRE_PORTAL_BATCH_SIZE = env_int("SISAIRE_PORTAL_BATCH_SIZE", 15)
+SISAIRE_PORTAL_LOCK_SECONDS = env_int("SISAIRE_PORTAL_LOCK_SECONDS", 900)
+# Los días recientes del portal se vuelven a consultar (pueden llegar datos tardíos).
+SISAIRE_RECENT_DAYS = env_int("SISAIRE_RECENT_DAYS", 3)
+SISAIRE_RECENT_CACHE_HOURS = env_int("SISAIRE_RECENT_CACHE_HOURS", 6)
+SISAIRE_RUN_LOCK_SECONDS = env_int("SISAIRE_RUN_LOCK_SECONDS", 1800)
+SISAIRE_ERROR_TTL_SECONDS = env_int("SISAIRE_ERROR_TTL_SECONDS", 600)
 
 CELERY_BEAT_SCHEDULE["sisaire-sync-stations"] = {
     "task": "apps.sisaire.tasks.sync_stations_task",

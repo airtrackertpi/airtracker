@@ -49,12 +49,21 @@ export const HELP = {
     'NRT: casi tiempo real, para el periodo reciente. SP: procesamiento estándar, para fechas ' +
     'antiguas.',
   stations:
-    'Estaciones de calidad del aire del SISAIRE (IDEAM). Mientras se integra la herramienta de ' +
-    'scraping se muestran estaciones de ejemplo.',
+    'Estaciones de calidad del aire del SISAIRE, tomadas de la capa oficial "Estaciones Calidad ' +
+    'del Aire" del IDEAM (la misma del mapa del portal SISAIRE) y actualizadas una vez al día. ' +
+    'El tipo (fija o indicativa) es el que reporta el IDEAM. La capa no informa si la estación ' +
+    'está operando; la ficha técnica de cada estación se abre desde su ventana emergente.',
   outputAttributes:
     'Valores geométricos de cada trayectoria: distancia medida sobre el elipsoide, altitud ' +
     'sobre el terreno y divisiones del DANE que cruza la línea, en orden desde el origen. ' +
     'Describen el recorrido; no implican relación causal entre capas.',
+  nearbyStations:
+    'Estaciones SISAIRE a menos de la distancia configurada de alguna trayectoria, con sus ' +
+    'mediciones horarias (PM10, PM2.5, O3, NO2, SO2 y CO) en las horas que cubre la corrida. ' +
+    'Años cerrados: conjunto "Calidad del Aire en Colombia" del IDEAM en datos.gov.co. Año en ' +
+    'curso: portal SISAIRE (datos que pueden ser preliminares). SISAIRE publica en hora de ' +
+    'Colombia; aquí se muestran en UTC y en hora de Colombia. Se presentan sin procesar y no ' +
+    'implican relación causal con la trayectoria.',
   points:
     'Nodos de la trayectoria cada hora. La hora relativa es negativa en una retrotrayectoria. ' +
     'Altitud en metros sobre el terreno; la presión la calcula HYSPLIT en cada nodo.',

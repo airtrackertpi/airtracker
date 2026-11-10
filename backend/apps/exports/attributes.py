@@ -8,11 +8,19 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from django.conf import settings
 from django.utils import timezone
 
 from apps.core import geojson
 from apps.hysplit.models import Run
 from apps.hysplit.summary import run_summary
+from apps.sisaire.measurements.base import COLOMBIA_TZ
+from apps.sisaire.measurements.services import (
+    RunMeasurements,
+    run_measurements,
+    station_pollutants,
+)
+from apps.sisaire.models import SisaireMeasurement
 
 DISCLAIMER = (
     "Air Tracker es una herramienta informativa. Este archivo no constituye un "
@@ -56,6 +64,42 @@ POINT_FIELDS = {
     "presion": "Presión en el nodo (hPa).",
     "simulada": "SI si la corrida es simulada (no proviene de HYSPLIT).",
 }
+STATION_FIELDS = {
+    "corrida": "Identificador de la corrida en Air Tracker.",
+    "codigo": "Código de la estación en SISAIRE (une esta capa con la tabla mediciones).",
+    "nombre": "Nombre de la estación.",
+    "municipio": "Municipio (DANE).",
+    "cod_mpio": "Código DANE del municipio.",
+    "depto": "Departamento (DANE).",
+    "tipo": "Tipo de estación según el IDEAM (Fija o Indicativa).",
+    "variables": "Variables que mide la estación según el IDEAM.",
+    "contamin": "Contaminantes consultados para esta exportación.",
+    "sis_vig": "Sistema de vigilancia u operador.",
+    "dist_km": (
+        "Distancia mínima a la trayectoria (km). Es un criterio espacial de selección, "
+        "no una relación causal."
+    ),
+    "n_medic": "Número de mediciones horarias incluidas en el periodo de la corrida.",
+    "ficha": "Ficha técnica de la estación en el portal SISAIRE.",
+}
+MEASUREMENT_FIELDS = {
+    "corrida": "Identificador de la corrida en Air Tracker.",
+    "codigo": "Código de la estación (une esta tabla con la capa estaciones).",
+    "contamin": "Contaminante (PM10, PM2.5, O3, NO2, SO2, CO).",
+    "ini_utc": "Inicio de la hora de medición en UTC (ISO 8601).",
+    "fin_utc": "Fin de la hora de medición en UTC (ISO 8601).",
+    "ini_local": "Inicio de la hora en hora local de Colombia (UTC-5), como la publica SISAIRE.",
+    "valor": "Concentración medida, tal como la publica SISAIRE (sin procesar ni promediar).",
+    "unidad": "Unidad de la concentración.",
+    "fuente": (
+        "datos.gov.co (histórico anual del IDEAM) o portal SISAIRE (año en curso; "
+        "puede ser preliminar)."
+    ),
+}
+SOURCE_LABELS = {
+    SisaireMeasurement.Source.OPEN_DATA: "datos.gov.co",
+    SisaireMeasurement.Source.PORTAL: "portal SISAIRE",
+}
 
 
 @dataclass(frozen=True)
@@ -66,6 +110,9 @@ class ExportData:
     points: list[dict[str, Any]]
     title: str
     source: str
+    stations: list[dict[str, Any]]  # features GeoJSON (puntos)
+    measurements: list[dict[str, Any]]  # filas de la tabla mediciones
+    measurement_info: RunMeasurements
 
 
 def _place(division: dict[str, Any] | None) -> str:
@@ -81,7 +128,56 @@ def _names(items: list[dict[str, Any]]) -> str:
     return "; ".join(_place(item) for item in items)
 
 
-def build_export_data(run: Run) -> ExportData:
+def _local_iso(value: datetime) -> str:
+    return value.astimezone(COLOMBIA_TZ).strftime("%Y-%m-%dT%H:%M:%S-05:00")
+
+
+def _stations_and_measurements(
+    run: Run, info: RunMeasurements
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    stations: list[dict[str, Any]] = []
+    rows: list[dict[str, Any]] = []
+    for item in info.stations:
+        station = item.station
+        measurements = info.measurements.get(station.pk, [])
+        stations.append(
+            geojson.feature(
+                geojson.point(station.location.x, station.location.y),
+                {
+                    "corrida": run.pk,
+                    "codigo": station.code,
+                    "nombre": station.name,
+                    "municipio": station.municipality,
+                    "cod_mpio": station.municipality_code,
+                    "depto": station.department,
+                    "tipo": station.station_type,
+                    "variables": station.variables,
+                    "contamin": ", ".join(station_pollutants(station)),
+                    "sis_vig": station.network,
+                    "dist_km": item.distance_km,
+                    "n_medic": len(measurements),
+                    "ficha": station.detail_url,
+                },
+            )
+        )
+        rows.extend(
+            {
+                "corrida": run.pk,
+                "codigo": station.code,
+                "contamin": measurement.pollutant,
+                "ini_utc": geojson.utc_iso(measurement.start_time),
+                "fin_utc": geojson.utc_iso(measurement.end_time),
+                "ini_local": _local_iso(measurement.start_time),
+                "valor": measurement.value,
+                "unidad": measurement.unit,
+                "fuente": SOURCE_LABELS.get(measurement.source, measurement.source),
+            }
+            for measurement in measurements
+        )
+    return stations, rows
+
+
+def build_export_data(run: Run, measurement_info: RunMeasurements | None = None) -> ExportData:
     summary = run_summary(run)
     generated_at = timezone.now()
     simulated = "SI" if run.simulated else "NO"
@@ -150,7 +246,28 @@ def build_export_data(run: Run) -> ExportData:
         f"Air Tracker · corrida {run.pk} · {run.get_direction_display()} · {run.dataset} · "
         f"{run.start_time:%Y-%m-%d %H} UTC"
     )
-    return ExportData(run, generated_at, lines, points, title, source)
+    measurement_info = measurement_info or run_measurements(run)
+    stations, measurements = _stations_and_measurements(run, measurement_info)
+    return ExportData(
+        run, generated_at, lines, points, title, source, stations, measurements, measurement_info
+    )
+
+
+def measurements_note(data: ExportData) -> str:
+    """Estado de las mediciones al generar el archivo (va en LEAME y en los metadatos)."""
+    info = data.measurement_info
+    if not info.stations:
+        return (
+            f"No hay estaciones SISAIRE a menos de {settings.SISAIRE_STATION_BUFFER_KM:g} km "
+            "de la trayectoria."
+        )
+    if info.status.state == "complete":
+        return "Mediciones completas para el periodo de la corrida al generar el archivo."
+    return (
+        "MEDICIONES INCOMPLETAS: al generar el archivo aún faltaban "
+        f"{info.status.missing_days} días-estación por descargar. Vuelva a descargar el "
+        "archivo más tarde para obtenerlas."
+    )
 
 
 def readme_text(data: ExportData) -> str:
@@ -178,8 +295,28 @@ def readme_text(data: ExportData) -> str:
         "---------------------------------------",
         *[f"{name}: {description}" for name, description in POINT_FIELDS.items()],
         "",
+        "Capa estaciones (estaciones SISAIRE cercanas a la trayectoria)",
+        "--------------------------------------------------------------",
+        f"Estaciones vigentes a menos de {settings.SISAIRE_STATION_BUFFER_KM:g} km de alguna "
+        "trayectoria.",
+        "La cercanía es un criterio espacial de selección; no implica relación causal entre",
+        "la masa de aire y las mediciones.",
+        *[f"{name}: {description}" for name, description in STATION_FIELDS.items()],
+        "",
+        "Tabla mediciones (una fila por hora, estación y contaminante)",
+        "-------------------------------------------------------------",
+        f"Periodo: {geojson.utc_iso(data.measurement_info.window_start)} a "
+        f"{geojson.utc_iso(data.measurement_info.window_end)} (UTC), las horas de la corrida.",
+        measurements_note(data),
+        "Valores tal como los publica SISAIRE, sin procesar ni promediar. Fuentes: conjunto",
+        '"Calidad del Aire en Colombia" del IDEAM en datos.gov.co (años cerrados) y portal',
+        "SISAIRE (año en curso; pueden ser datos preliminares sujetos a validación).",
+        "SISAIRE publica las horas en hora local de Colombia (UTC-5); se incluyen en UTC para",
+        "compararlas con la trayectoria y en hora local como referencia.",
+        *[f"{name}: {description}" for name, description in MEASUREMENT_FIELDS.items()],
+        "",
         "En el Shapefile, los textos de más de 254 caracteres (por ejemplo, listas largas de",
         "municipios) se recortan y terminan en '...'; los formatos KMZ y GeoJSON los conservan",
-        "completos.",
+        "completos. La tabla mediciones va como mediciones.dbf y también como mediciones.csv.",
     ]
     return "\n".join(lines) + "\n"

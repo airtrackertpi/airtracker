@@ -15,6 +15,7 @@ from apps.exports.services import (
     get_or_create_export,
 )
 from apps.hysplit.models import Run
+from apps.sisaire.measurements.services import request_run_measurements
 
 
 class RunExportView(APIView):
@@ -29,6 +30,8 @@ class RunExportView(APIView):
         run = get_object_or_404(Run, pk=pk)
         if run.status != Run.Status.COMPLETED:
             return Response({"detail": "La corrida aún no tiene resultados."}, status=409)
+        # Si faltan mediciones, se encolan; el archivo incluye las disponibles y lo indica.
+        request_run_measurements(run)
         try:
             export = get_or_create_export(run, fmt)
         except ExportError as exc:

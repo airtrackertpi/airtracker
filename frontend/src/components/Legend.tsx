@@ -7,16 +7,16 @@ export function Legend({ heights }: { heights: number[] }) {
         <span className="legend-symbol legend-hotspot" /> Foco de calor (FIRMS)
       </div>
       <div className="legend-item">
-        <span className="legend-symbol station-icon station-active">
+        <span className="legend-symbol station-icon station-fixed">
           <span className="station-diamond" />
         </span>
-        Estación activa
+        Estación fija (SISAIRE)
       </div>
       <div className="legend-item">
-        <span className="legend-symbol station-icon station-inactive">
+        <span className="legend-symbol station-icon station-indicative">
           <span className="station-diamond" />
         </span>
-        Estación no activa
+        Estación indicativa (SISAIRE)
       </div>
       <div className="legend-item">
         <span className="legend-symbol origin-icon" /> Origen seleccionado

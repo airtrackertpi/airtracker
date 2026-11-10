@@ -1,0 +1,144 @@
+{
+  "objectIdFieldName": "objectid",
+  "globalIdFieldName": "",
+  "geometryType": "esriGeometryPoint",
+  "spatialReference": {
+    "wkid": 4326,
+    "latestWkid": 4326
+  },
+  "fields": [
+    {
+      "name": "objectid",
+      "alias": "OBJECTID",
+      "type": "esriFieldTypeOID"
+    },
+    {
+      "name": "cod_dpto",
+      "alias": "Codigo Departamento",
+      "type": "esriFieldTypeString",
+      "length": 2
+    },
+    {
+      "name": "nom_dpto",
+      "alias": "Nombre Departamento",
+      "type": "esriFieldTypeString",
+      "length": 100
+    },
+    {
+      "name": "cod_mpio",
+      "alias": "Codigo Municipio",
+      "type": "esriFieldTypeString",
+      "length": 5
+    },
+    {
+      "name": "nom_mpio",
+      "alias": "Nombre Municipio",
+      "type": "esriFieldTypeString",
+      "length": 100
+    },
+    {
+      "name": "sis_vig",
+      "alias": "Sistema Vigilancia",
+      "type": "esriFieldTypeString",
+      "length": 150
+    },
+    {
+      "name": "id_est",
+      "alias": "Identificador Estaciones",
+      "type": "esriFieldTypeInteger"
+    },
+    {
+      "name": "tipo_est",
+      "alias": "Tipo Estacion",
+      "type": "esriFieldTypeString",
+      "length": 10
+    },
+    {
+      "name": "nom_est",
+      "alias": "Nombre Estacion",
+      "type": "esriFieldTypeString",
+      "length": 100
+    },
+    {
+      "name": "var_mide",
+      "alias": "Variable que Mide",
+      "type": "esriFieldTypeString",
+      "length": 100
+    },
+    {
+      "name": "url_sisaire",
+      "alias": "Enlace SISAIRE",
+      "type": "esriFieldTypeString",
+      "length": 200
+    },
+    {
+      "name": "ruleid",
+      "alias": "ruleid",
+      "type": "esriFieldTypeInteger"
+    },
+    {
+      "name": "override",
+      "alias": "override",
+      "type": "esriFieldTypeBlob"
+    }
+  ],
+  "features": [
+    {
+      "attributes": {
+        "objectid": 1185,
+        "cod_dpto": "44",
+        "nom_dpto": "LA GUAJIRA",
+        "cod_mpio": "44078",
+        "nom_mpio": "BARRANCAS",
+        "sis_vig": "SISAIRE - LAM3491 - EXPLOTACIÓN DE CARBÓN A CIELO ABIERTO - MINA CAYPA ",
+        "id_est": 32048,
+        "tipo_est": "Fija",
+        "nom_est": "ESTACION PM 2.5 CIUDADELA",
+        "var_mide": "PM2.5",
+        "url_sisaire": "https://sisaire.ideam.gov.co/ideam-sisaire-web/ficha_tecnica_estacion.xhtml?id=32048"
+      },
+      "geometry": {
+        "x": -72.66044699999998,
+        "y": 11.036953999645016
+      }
+    },
+    {
+      "attributes": {
+        "objectid": 2084,
+        "cod_dpto": "25",
+        "nom_dpto": "CUNDINAMARCA",
+        "cod_mpio": "25126",
+        "nom_mpio": "CAJICÁ",
+        "sis_vig": "SISAIRE - CAR",
+        "id_est": 31877,
+        "tipo_est": "Fija",
+        "nom_est": "CAJICA - UMNG",
+        "var_mide": "PM10,SO2,CO,PM2.5,NO2",
+        "url_sisaire": "https://sisaire.ideam.gov.co/ideam-sisaire-web/ficha_tecnica_estacion.xhtml?id=31877"
+      },
+      "geometry": {
+        "x": -74.05334499999998,
+        "y": 4.923667999838436
+      }
+    },
+    {
+      "attributes": {
+        "objectid": 1189,
+        "cod_dpto": "19",
+        "nom_dpto": "CAUCA",
+        "cod_mpio": "19001",
+        "nom_mpio": "POPAYÁN",
+        "sis_vig": "SISAIRE - CRC",
+        "id_est": 32043,
+        "tipo_est": "Indicativa",
+        "nom_est": "MUNICIPIO DE POPAYÁN",
+        "var_mide": "PM2.5",
+        "url_sisaire": "https://sisaire.ideam.gov.co/ideam-sisaire-web/ficha_tecnica_estacion.xhtml?id=32043"
+      },
+      "geometry": {
+        "x": -76.56673299999994,
+        "y": 2.4768609999184594
+      }
+    }
+  ]
+}

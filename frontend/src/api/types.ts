@@ -65,8 +65,13 @@ export interface StationProperties {
   code: string
   name: string
   municipality: string
+  municipality_code: string
   department: string
   status: string
+  station_type: string
+  variables: string
+  network: string
+  detail_url: string
   last_updated: string | null
   source: string
 }
@@ -79,6 +84,41 @@ export interface StationMetadata {
 }
 
 export type StationCollection = Collection<Point, StationProperties, StationMetadata>
+
+/** Serie horaria de un contaminante: [inicio UTC, valor]. */
+export interface MeasurementSeries {
+  unit: string
+  sources: string[]
+  values: [string, number][]
+}
+
+export interface RunStationProperties {
+  code: string
+  name: string
+  municipality: string
+  department: string
+  station_type: string
+  variables: string
+  network: string
+  detail_url: string
+  distance_km: number
+  pollutants: string[]
+  series: Record<string, MeasurementSeries>
+}
+
+export type MeasurementState = 'complete' | 'loading' | 'pending' | 'error'
+
+export interface RunStationsMetadata {
+  window_start: string
+  window_end: string
+  buffer_km: number
+  status: MeasurementState
+  missing_days: number
+  error: string
+  attribution: string
+}
+
+export type RunStationCollection = Collection<Point, RunStationProperties, RunStationsMetadata>
 
 export type RunStatus = 'queued' | 'running' | 'completed' | 'failed'
 export type Direction = 'forward' | 'backward'

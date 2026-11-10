@@ -28,8 +28,7 @@ export function StationPanel({ data, error, onReload }: StationPanelProps) {
       </p>
       {metadata.is_example_data && (
         <p className="notice">
-          Son estaciones de ejemplo mientras se integra la herramienta de scraping de SISAIRE; no
-          corresponden a estaciones reales.
+          Son estaciones de ejemplo (SISAIRE_MODE=fixture); no corresponden a estaciones reales.
         </p>
       )}
     </>

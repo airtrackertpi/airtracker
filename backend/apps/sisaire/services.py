@@ -81,8 +81,13 @@ def sync_stations(provider: SisaireProvider | None = None) -> SyncResult:
                     defaults={
                         "name": record.name,
                         "municipality": record.municipality,
+                        "municipality_code": record.municipality_code,
                         "department": record.department,
                         "status": record.status,
+                        "station_type": record.station_type,
+                        "variables": record.variables,
+                        "network": record.network,
+                        "detail_url": record.detail_url,
                         "location": Point(record.longitude, record.latitude, srid=4326),
                         "last_updated": record.last_updated,
                         "source": provider.mode,

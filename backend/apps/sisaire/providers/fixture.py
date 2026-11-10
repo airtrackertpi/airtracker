@@ -14,7 +14,7 @@ def _parse_datetime(value: str | None) -> datetime | None:
 
 
 class FixtureSisaireProvider(SisaireProvider):
-    """Estaciones de ejemplo leídas de un archivo JSON, mientras se integra el scraper."""
+    """Estaciones de ejemplo leídas de un archivo JSON, para pruebas o trabajo sin red."""
 
     mode = "fixture"
     simulated = True
@@ -41,6 +41,8 @@ class FixtureSisaireProvider(SisaireProvider):
                         latitude=float(item["latitude"]),
                         longitude=float(item["longitude"]),
                         last_updated=_parse_datetime(item.get("last_updated")),
+                        station_type=str(item.get("station_type", "")).strip(),
+                        variables=str(item.get("variables", "")).strip(),
                     )
                 )
             except (KeyError, ValueError, TypeError) as exc:

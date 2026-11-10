@@ -16,6 +16,11 @@ class StationRecord:
     latitude: float
     longitude: float
     last_updated: datetime | None
+    municipality_code: str = ""  # Código DANE de 5 dígitos.
+    station_type: str = ""  # Fija o Indicativa.
+    variables: str = ""  # Contaminantes y variables que mide, separados por coma.
+    network: str = ""  # Sistema de vigilancia u operador.
+    detail_url: str = ""  # Ficha técnica de la estación en el portal SISAIRE.
 
 
 class SisaireProviderError(Exception):

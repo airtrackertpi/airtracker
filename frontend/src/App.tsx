@@ -19,6 +19,7 @@ import { OVERLAYS } from './config'
 import { useHotspots, type HotspotFilters } from './hooks/useHotspots'
 import { placeLabel, useOriginPlace } from './hooks/useOriginPlace'
 import { useReloadable } from './hooks/useReloadable'
+import { useRunStations } from './hooks/useRunStations'
 import { useRunTracking } from './hooks/useRunTracking'
 import { useStations } from './hooks/useStations'
 import type { Bounds, LatLng } from './utils/geo'
@@ -85,6 +86,12 @@ function App() {
 
   const tracking = useRunTracking(selection?.run.id ?? null)
   const currentRun = tracking.run ?? selection?.run ?? null
+  const runStations = useRunStations(
+    currentRun?.status === 'completed' && tracking.trajectories ? currentRun.id : null,
+  )
+  const measurementsPending =
+    runStations.data?.metadata.status === 'loading' ||
+    runStations.data?.metadata.status === 'pending'
 
   // Cada cambio de estado de la corrida actualiza el histórico y la cuota.
   const runStatus = currentRun ? `${currentRun.id}-${currentRun.status}` : null
@@ -248,9 +255,14 @@ function App() {
             trajectories={tracking.trajectories}
             open={attributesOpen}
             onToggle={() => setAttributesToggle({ runId: loadedRunId, open: !attributesOpen })}
+            stations={runStations}
             actions={
               currentRun?.status === 'completed' && (
-                <ExportLinks runId={currentRun.id} simulated={currentRun.simulated} />
+                <ExportLinks
+                  runId={currentRun.id}
+                  simulated={currentRun.simulated}
+                  measurementsPending={measurementsPending}
+                />
               )
             }
           />

@@ -475,12 +475,12 @@ button:disabled {
   box-shadow: 0 0 0 1px #0b2a3a;
 }
 
-.station-active .station-diamond {
+.station-fixed .station-diamond {
   background: #1971c2;
 }
 
-.station-inactive .station-diamond {
-  background: #868e96;
+.station-indicative .station-diamond {
+  background: #9c36b5;
 }
 
 .origin-icon {
@@ -519,6 +519,11 @@ button:disabled {
 .popup-note {
   margin-top: 0.35rem;
   color: var(--color-warning-text);
+}
+
+.popup-link {
+  display: inline-block;
+  margin-top: 0.35rem;
 }
 
 /* Controles de Leaflet en tema oscuro. */
@@ -651,6 +656,20 @@ button:disabled {
   padding: 0.4rem 0.3rem;
   border-top: 1px solid var(--color-border);
   font-size: 0.8rem;
+}
+
+/* Texto solo para lectores de pantalla. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.attr-grid tr.selected td {
+  background: rgb(25 113 194 / 0.18);
 }
 
 .run-list li.selected {

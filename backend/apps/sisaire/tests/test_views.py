@@ -23,7 +23,8 @@ def test_lists_current_stations_flagged_as_examples(client, sample_stations):
     assert body["metadata"]["count"] == len(body["features"]) >= 10
     first = body["features"][0]
     assert first["geometry"]["type"] == "Point"
-    assert {"code", "name", "municipality", "status", "last_updated"} <= set(first["properties"])
+    expected = {"code", "name", "municipality", "status", "last_updated", "station_type"}
+    assert expected | {"variables", "network", "detail_url"} <= set(first["properties"])
 
 
 def test_filters_by_bbox(client, sample_stations):

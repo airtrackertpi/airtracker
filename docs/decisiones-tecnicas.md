@@ -82,9 +82,58 @@ La base de datos tiene una restricción única parcial: solo puede existir una c
 
 ## 9. Estaciones SISAIRE
 
+### Fuente: capa de estaciones del IDEAM, no la herramienta de scraping
+
+**Decisión.** Las estaciones se obtienen de la capa pública "Estaciones Calidad del Aire" del ArcGIS Enterprise del IDEAM, la misma que alimenta el mapa del portal SISAIRE. No se usa la herramienta de scraping prevista en el diseño original.
+
+**Por qué se descartó la herramienta de scraping.** Al analizar el repositorio recibido se encontraron estos faltantes:
+
+- descarga **mediciones** de estaciones conocidas de antemano, no el catálogo de estaciones con coordenadas que pide el RF7;
+- sus coordenadas vienen de un CSV estático de solo 45 estaciones de la CAR;
+- no tiene licencia;
+- incluye un motor de alertas contrario al alcance acordado con el IDEAM;
+- depende de Playwright y Chromium, con selectores frágiles.
+
+**Por qué esta fuente.** Es la fuente directa y oficial de las estaciones, es pública (sin credenciales) y trae coordenadas, municipio y departamento con código DANE, tipo, variables, sistema de vigilancia y enlace a la ficha técnica. No requiere dependencias nuevas: basta `requests`.
+
+El razonamiento completo está en las [especificaciones de diseño, sección 6.13](especificaciones-de-diseno.md#613-registro-de-cambios-al-diseño).
+
+**Cómo se consulta.**
+
+- **URL:** variable `SISAIRE_ARCGIS_LAYER_URL`, por defecto `https://gis.ideam.gov.co/gis/rest/services/aplicaciones/Capas_Ideam_Consulta/FeatureServer/0`.
+- **Operación:** `query` con `where=1=1`, los campos necesarios y `outSR=4326`. La capa está en MAGNA-SIRGAS (EPSG:4686) y el servidor la entrega en WGS 84.
+- **Paginación:** se recorre con `resultOffset` mientras el servicio indique `exceededTransferLimit`. Hoy no hace falta: 320 estaciones frente a un máximo de 2.000 por página.
+- **Errores:** ArcGIS informa los errores con HTTP 200 y un objeto `error`. Se tratan como falla del proveedor, igual que un error de red o una respuesta que no es JSON.
+- **Frecuencia:** una vez al día (`SISAIRE_SYNC_INTERVAL_HOURS`). Las estaciones cambian poco y así se hace un uso moderado del servicio del IDEAM.
+
+**Correspondencia de campos.**
+
+| Capa | Air Tracker | Nota |
+| --- | --- | --- |
+| `id_est` | `code` | Mismo identificador del portal SISAIRE |
+| `nom_est` | `name` | |
+| `nom_mpio`, `cod_mpio` | `municipality`, `municipality_code` | Nombres en mayúsculas, como el MGN del DANE |
+| `nom_dpto` | `department` | |
+| `tipo_est` | `station_type` | Fija o Indicativa; define el símbolo en el mapa |
+| `var_mide` | `variables` | Se normaliza la separación: "PM10, PM2.5" |
+| `sis_vig` | `network` | Sistema de vigilancia u operador |
+| `url_sisaire` | `detail_url` | Solo se acepta si es HTTPS, porque se muestra como enlace |
+| — | `status`, `last_updated` | La capa no los informa; quedan vacíos y la interfaz no los muestra |
+
+**Cambio de fuente.** `sync_stations --if-empty`, que se ejecuta al arrancar el backend, sincroniza si no hay estaciones de la fuente configurada (no basta con que haya estaciones de otra). Así, al pasar de `fixture` a `arcgis`, el siguiente arranque carga la capa sin pasos manuales. Las estaciones de ejemplo quedan marcadas como fuera de la última carga.
+
+**Pendientes con el IDEAM.**
+
+- Confirmar que esta capa es la fuente que debe usar Air Tracker.
+- Aclarar qué son las 515 estaciones que lista el formulario del portal y no están en la capa.
+- Las mediciones se incorporaron después: ver la sección 16.
+
+### Validación y carga
+
 - Antes de guardar, se valida el lote completo: códigos únicos, nombre y coordenadas dentro de un rectángulo que contiene a Colombia (una estación fuera suele indicar latitud y longitud invertidas). **Si algo falla, no se modifica nada y se conserva la última carga válida.**
 - Las estaciones que dejan de aparecer no se borran: se marcan como fuera de la última carga, para no perder referencias futuras (por ejemplo, mediciones).
-- Los datos de ejemplo están en `apps/sisaire/sample_data/` y no en `fixtures/`, porque Django reserva esa carpeta para `loaddata`, que espera otro formato. Sus códigos y nombres dicen "EJEMPLO" y la interfaz advierte que no son estaciones reales.
+- Los datos de ejemplo (`SISAIRE_MODE=fixture`, para pruebas o trabajo sin conexión) están en `apps/sisaire/sample_data/` y no en `fixtures/`, porque Django reserva esa carpeta para `loaddata`, que espera otro formato. Sus códigos y nombres dicen "EJEMPLO" y la interfaz advierte que no son estaciones reales.
+- Las pruebas del proveedor usan una respuesta real de la capa recortada a 3 estaciones (`apps/sisaire/tests/arcgis_sample.json`), sin acceso a red.
 
 ## 10. Acceso y despliegue
 
@@ -96,6 +145,7 @@ La base de datos tiene una restricción única parcial: solo puede existir una c
 - El plan inicial incluía `djangorestframework-gis`. No se agregó: el GeoJSON se arma con una utilidad de unas 50 líneas (`apps/core/geojson.py`), y así hay una dependencia menos.
 - `tzdata` se incluye porque `zoneinfo` la necesita en sistemas sin base de zonas horarias (como Windows) para contar la cuota en hora del Este.
 - Para .shp, .kmz y .geojson no hicieron falta GeoPandas ni Rasterio. Rasterio se evaluará cuando se implemente el .tif (corridas de dispersión).
+- La sincronización de estaciones SISAIRE usa `requests`, ya incluido por FIRMS. No se agregó Playwright, que sí necesitaba la herramienta de scraping descartada (sección 9).
 - En el frontend se usa `oxlint`, el linter que trae la plantilla oficial actual de Vite, en lugar de ESLint.
 - La carga de límites del DANE usa la API de GDAL que trae GeoDjango, y la exportación a Shapefile usa `ogr2ogr`, ya instalado con GDAL en la imagen del backend. No se agregaron dependencias.
 
@@ -130,6 +180,7 @@ La base de datos tiene una restricción única parcial: solo puede existir una c
 - **Textos largos:** en el Shapefile se recortan a 254 caracteres y terminan en "...". KMZ y GeoJSON conservan el texto completo.
 - **Corridas simuladas:** quedan marcadas en el nombre del archivo (`_SIMULADA`), en el campo `simulada` y en una advertencia (`LEAME.txt`, descripción del KMZ y metadatos del GeoJSON).
 - **Colores en el KMZ:** son los mismos por altura que en el mapa (rojo, azul y verde, como en los gráficos de HYSPLIT).
+- **Estaciones y mediciones SISAIRE:** el Shapefile agrega la capa `estaciones` y la tabla `mediciones` (`.dbf` sin geometría, y también `mediciones.csv`); el GeoJSON agrega las estaciones como puntos y la tabla en el miembro `mediciones`; el KMZ agrega la carpeta "Estaciones SISAIRE" con la tabla horaria en el globo de cada estación. Detalle en la sección 16.
 - **Almacenamiento:** cada archivo se registra en `Export` y se reutiliza si se vuelve a pedir. Los archivos se guardan en el volumen `exports` (disco local), mientras el IDEAM define si se usará MinIO.
 
 ## 15. Interfaz
@@ -137,3 +188,66 @@ La base de datos tiene una restricción única parcial: solo puede existir una c
 - **Tema oscuro:** la interfaz usa la paleta oscura del diseño de referencia. El mapa base sigue siendo el de OpenStreetMap, porque sus ríos, nombres y límites se leen mejor y no se agrega otro proveedor.
 - **Panel de atributos:** el panel inferior muestra los atributos de entrada y de salida de la corrida. El panel lateral queda solo con el estado y las acciones, para no repetir información.
 - **Íconos "?":** sus textos están reunidos en `frontend/src/help.ts` para revisarlos y corregirlos en un solo lugar.
+
+## 16. Mediciones SISAIRE de las estaciones cercanas a una corrida
+
+**Qué hace.** Para cada corrida completada se seleccionan las estaciones vigentes a menos de `SISAIRE_STATION_BUFFER_KM` (25 km) de alguna trayectoria, y se traen sus mediciones horarias de `SISAIRE_POLLUTANTS` (PM10, PM2.5, O3, NO2, SO2 y CO) en las horas que cubre la corrida. La razón del cambio está en las [especificaciones de diseño, sección 6.13](especificaciones-de-diseno.md#613-registro-de-cambios-al-diseño).
+
+### Fuentes
+
+**Elección automática.** Un día local se pide a datos.gov.co si es anterior o igual al último día publicado allí, que se consulta una vez al día. Los días posteriores se piden al portal SISAIRE.
+
+**datos.gov.co** (`apps/sisaire/measurements/open_data.py`):
+
+- Una consulta SoQL por grupo de estaciones: `estacion_id in (...)`, `msfl_code in (...)` y el rango de fechas.
+- Las fechas del conjunto son texto `AAAA-MM-DD HH:MM:SS`, así que se comparan como texto en ese formato.
+- Se pagina de 50.000 en 50.000 filas.
+
+**Portal SISAIRE** (`apps/sisaire/measurements/portal.py`). Reproduce el formulario JSF/PrimeFaces con peticiones HTTP:
+
+1. GET de la página, que entrega la sesión, el ViewState y la lista de estaciones.
+2. Selección de estaciones (evento AJAX `toggleSelect`). El portal responde con los contaminantes disponibles.
+3. Por cada contaminante: selección (`valueChange`), consulta horaria y exportación a CSV.
+
+Detalles verificados con el portal real:
+
+- **El botón Consultar debe procesar todo el formulario** (`execute=@all`, como PrimeFaces por defecto). Si solo se procesa el botón, el portal ignora las fechas y no devuelve datos.
+- **"Sin datos" se distingue de un error.**
+  - Una consulta sin datos responde con el mensaje "No se encontraron resultados para los filtros seleccionados".
+  - Cualquier otra respuesta sin tabla de resultados se trata como error, para que un cambio del portal no se interprete como ausencia de mediciones.
+- **El CSV identifica las estaciones por nombre**, no por código.
+  - El nombre se cruza con la lista de estaciones del propio portal.
+  - Si dos estaciones de una consulta tienen el mismo nombre, se consultan por separado.
+- **Uso moderado del portal:**
+  - grupos de hasta `SISAIRE_PORTAL_BATCH_SIZE` (15) estaciones por consulta;
+  - una pausa de `SISAIRE_PORTAL_PAUSE_SECONDS` (1 s) entre peticiones;
+  - una sola descarga del portal a la vez en todo el sistema (las demás tareas esperan y se reintentan).
+- **Unidad:** el CSV no trae unidad. Se asume µg/m³, que es la que datos.gov.co informa para los seis contaminantes en la misma serie.
+
+### Caché y consultas bajo demanda
+
+- **Registro de días consultados.** Cada día consultado por estación queda en `MeasurementCoverage`, haya o no mediciones, para no repetir la consulta.
+- **Datos tardíos.** Los días de los últimos `SISAIRE_RECENT_DAYS` (3) que vinieron del portal se vuelven a consultar después de `SISAIRE_RECENT_CACHE_HOURS` (6 h), porque pueden llegar datos tardíos o corregidos.
+- **Bajo demanda, sin tareas programadas.**
+  - `GET /api/runs/{id}/stations/` y la exportación encolan una tarea de Celery si faltan mediciones; la respuesta trae el estado (`loading`, `complete` o `error`) y la interfaz vuelve a consultar mientras dura la descarga.
+  - Un candado por corrida evita tareas duplicadas.
+- **Ejemplo de tiempos:** 40 estaciones de Bogotá con 3 días del portal tardaron unos 80 s. Una consulta a datos.gov.co tarda pocos segundos.
+- **Auditoría y errores.**
+  - Cada consulta queda en `ApiLog` (servicio SISAIRE, operaciones `measurements_open_data` y `measurements_portal`).
+  - Si falla, el error se muestra al usuario y se conservan los días ya guardados.
+
+### Zona horaria
+
+**Supuesto.** SISAIRE publica las horas en hora local de Colombia (UTC−5, sin horario de verano), y las fuentes no lo indican. Las mediciones se guardan en UTC para compararlas con HYSPLIT, y la exportación incluye ambas horas (`ini_utc` e `ini_local`). **Debe confirmarse con el IDEAM**; si fuera UTC, el cambio está en `apps/sisaire/measurements/base.py` (`COLOMBIA_TZ`).
+
+### Exportación
+
+| Formato | Estaciones | Mediciones |
+| --- | --- | --- |
+| Shapefile (zip) | Capa `estaciones` (puntos) | Tabla `mediciones.dbf` sin geometría y `mediciones.csv` (UTF-8), unidas por `codigo` |
+| GeoJSON | Puntos con el campo `codigo` | Miembro `mediciones` de la colección (RFC 7946, sección 6.1) |
+| KMZ | Carpeta "Estaciones SISAIRE" | Tabla horaria en el globo de cada estación |
+
+- **Estado de las mediciones.** `LEAME.txt` y los metadatos indican si las mediciones estaban completas al generar el archivo.
+- **Regeneración del archivo.** Se regenera cuando cambian las mediciones, por ejemplo al completarse una descarga o al refrescarse días recientes. Para eso, `Export.content_signature` guarda una huella de las estaciones y los valores incluidos.
+- **Valores sin procesar.** Se exportan tal como los publica SISAIRE: sin promedios, sin índices y sin comparación con normas, por el alcance acordado con el IDEAM.

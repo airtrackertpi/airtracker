@@ -3,6 +3,7 @@ import type { Point } from 'geojson'
 import type {
   DivisionRef,
   Run,
+  RunStationCollection,
   TrajectoryCollection,
   TrajectoryNodeProperties,
 } from '../api/types'
@@ -11,6 +12,7 @@ import { HELP } from '../help'
 import { formatCoordinates, formatNumber } from '../utils/popup'
 import { formatColombia, formatUtc } from '../utils/time'
 import { InfoTip } from './InfoTip'
+import { NearbyStations } from './NearbyStations'
 
 interface AttributePanelProps {
   run: Run | null
@@ -19,6 +21,8 @@ interface AttributePanelProps {
   onToggle: () => void
   /** Botones de exportación (se muestran en la barra del panel). */
   actions?: ReactNode
+  /** Estaciones SISAIRE cercanas a la corrida, con sus mediciones. */
+  stations: { data: RunStationCollection | null; error: string | null }
 }
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -227,7 +231,14 @@ function PointsTable({
   )
 }
 
-export function AttributePanel({ run, trajectories, open, onToggle, actions }: AttributePanelProps) {
+export function AttributePanel({
+  run,
+  trajectories,
+  open,
+  onToggle,
+  actions,
+  stations,
+}: AttributePanelProps) {
   const ready = run !== null && trajectories !== null && trajectories.metadata.run_id === run.id
   const heights = run ? [...run.heights_m].sort((a, b) => a - b) : []
   const badge = ready
@@ -270,6 +281,15 @@ export function AttributePanel({ run, trajectories, open, onToggle, actions }: A
                 <InfoTip label="puntos de la trayectoria">{HELP.points}</InfoTip>
               </h3>
               <PointsTable key={run.id} trajectories={trajectories} heights={heights} />
+              <h3>
+                Estaciones SISAIRE cercanas{' '}
+                <InfoTip label="estaciones SISAIRE cercanas">{HELP.nearbyStations}</InfoTip>
+              </h3>
+              <NearbyStations
+                key={`stations-${run.id}`}
+                data={stations.data}
+                error={stations.error}
+              />
             </>
           ) : (
             <p className="hint">

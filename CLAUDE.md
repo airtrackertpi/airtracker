@@ -51,10 +51,15 @@ Aplicación desacoplada: frontend SPA + API REST, todo en contenedores (docker-c
 - Requiere `MAP_KEY` gratuita (registro). Consulta por área (bounding box) o país, y rango de fechas. Límite aproximado: 5.000 transacciones cada 10 minutos.
 - Verificar formato exacto de la URL, fuentes (por ejemplo VIIRS y MODIS NRT) y máximo de días por consulta en https://firms.modaps.eosdis.nasa.gov/api/ antes de implementar.
 
-### SISAIRE (IDEAM) — herramienta de scraping PENDIENTE
-- No tiene API pública. Los datos de estaciones se obtendrán con una herramienta de scraping ya desarrollada (repositorio por integrar), ejecutada como tarea programada (Celery Beat).
-- Hasta que esté, usar datos de ejemplo (fixtures) con la forma esperada: código, nombre, municipio, estado, ubicación (punto), fecha de última actualización.
-- Aún no se sabe si el scraper trae solo ubicación de estaciones o también mediciones; diseñar para poder agregar una tabla de mediciones después.
+### SISAIRE (IDEAM) — capa de estaciones del IDEAM (ArcGIS), integrada
+- Las estaciones se obtienen de la capa pública "Estaciones Calidad del Aire" del ArcGIS Enterprise del IDEAM: `https://gis.ideam.gov.co/gis/rest/services/aplicaciones/Capas_Ideam_Consulta/FeatureServer/0`. Es la que alimenta el mapa del portal SISAIRE.
+- La capa trae unas 320 estaciones con código (el mismo del portal), nombre, municipio y departamento con código DANE, tipo (fija o indicativa), variables, sistema de vigilancia y ficha técnica. No informa estado ni mediciones.
+- Se sincroniza una vez al día con Celery Beat.
+- **Se descartó la herramienta de scraping** prevista originalmente: descargaba mediciones y no el catálogo de estaciones, solo tenía coordenadas de 45 estaciones de la CAR, no tenía licencia e incluía un motor de alertas fuera de alcance. Ver docs/especificaciones-de-diseno.md, sección 6.13.
+- **Mediciones horarias** de las estaciones a menos de 25 km de cada corrida, en las horas que cubre (`apps/sisaire/measurements/`):
+  - Años cerrados: conjunto `g4t8-zkc3` del IDEAM en datos.gov.co (API Socrata, actualización anual; hoy 2020–2025).
+  - Año en curso: formulario del portal SISAIRE automatizado con peticiones HTTP, sin navegador. El IDEAM confirmó que no hay otra vía.
+  - Bajo demanda (Celery) al abrir o exportar una corrida, con caché por estación y día. Se exportan sin procesar. Detalle en docs/decisiones-tecnicas.md, sección 16.
 
 ### Límites administrativos
 - Departamentos y municipios del DANE (shapefile público), cargados en PostGIS.
@@ -64,7 +69,7 @@ Aplicación desacoplada: frontend SPA + API REST, todo en contenedores (docker-c
 Cada fuente externa se accede mediante una interfaz con dos implementaciones, seleccionable por variable de entorno:
 
 - `HysplitClient`: `RealHysplitClient` (cuando haya key) y `MockHysplitClient` (devuelve trayectorias de ejemplo con geometría realista). Variable: `HYSPLIT_MODE=mock|live`.
-- `SisaireProvider`: `ScraperSisaireProvider` (cuando se integre el scraper) y `FixtureSisaireProvider` (datos de ejemplo). Variable: `SISAIRE_MODE=fixture|scraper`.
+- `SisaireProvider`: `ArcgisSisaireProvider` (capa oficial del IDEAM) y `FixtureSisaireProvider` (datos de ejemplo, para pruebas o trabajo sin conexión). Variable: `SISAIRE_MODE=arcgis|fixture`.
 - `FirmsClient`: implementación real desde ya.
 
 La lógica de negocio solo conoce las interfaces. Cambiar de mock a real no debe tocar el resto del código.
@@ -87,6 +92,8 @@ La lógica de negocio solo conoce las interfaces. Cambiar de mock a real no debe
 | TrajectoryPoint (PuntoTrayectoria) | Nodo con fecha y hora, altitud |
 | AdminDivision (DivisionAdministrativa) | Departamentos y municipios DANE |
 | SisaireStation (EstacionSISAIRE) | Estaciones de calidad del aire |
+| SisaireMeasurement (MedicionSISAIRE) | Medición horaria por estación y contaminante (UTC) |
+| MeasurementCoverage | Días ya consultados por estación (caché de mediciones) |
 | FireHotspot (FocoCalor) | Detecciones FIRMS consultadas |
 | Export (Exportacion) | Archivos generados |
 | ApiLog (RegistroAPI) | Auditoría de llamadas externas |
@@ -106,12 +113,13 @@ Repositorio: https://github.com/airtrackertpi/airtracker
 Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, frontend, Nginx):
 - Mapa con tema oscuro, control de capas y origen por clic, búsqueda de municipio (DANE) o coordenadas.
 - Corridas HYSPLIT con el cliente simulado (`HYSPLIT_MODE=mock`): caché, deduplicación, estados (en cola, calculando, completada, error), seguimiento con esperas crecientes y control de cuota. Cambiar a la API real es configuración más completar la autenticación en `RealHysplitClient`.
-- Focos de calor FIRMS reales (requiere `FIRMS_MAP_KEY`) y estaciones SISAIRE de ejemplo (`SISAIRE_MODE=fixture`).
+- Focos de calor FIRMS reales (requiere `FIRMS_MAP_KEY`) y estaciones SISAIRE reales desde la capa del IDEAM (`SISAIRE_MODE=arcgis`), con símbolo por tipo y enlace a la ficha técnica.
+- Mediciones SISAIRE (contaminantes criterio) de las estaciones cercanas a cada corrida: panel inferior y exportación (capa de estaciones y tabla de mediciones).
 - Límites del MGN 2021 del DANE en PostGIS (comando `load_dane_boundaries`; los shapefiles van en `data/`, fuera de git).
 - Panel inferior de atributos (entrada, salida por altura con divisiones atravesadas, nodos), íconos de ayuda "?" (`frontend/src/help.ts`).
 - Exportación a Shapefile, KMZ y GeoJSON (`/api/runs/{id}/export/...`).
 
-Quedan para después: credenciales y cliente real de HYSPLIT, integración del scraper de SISAIRE, exportación .tif (requiere corridas de dispersión), autenticación y despliegue en el servidor del IDEAM (plantilla HTTPS en `nginx/production.conf`).
+Quedan para después: credenciales y cliente real de HYSPLIT, exportación .tif (requiere corridas de dispersión), autenticación y despliegue en el servidor del IDEAM (plantilla HTTPS en `nginx/production.conf`).
 
 ## Cómo trabajar en el repositorio
 
@@ -123,7 +131,8 @@ Quedan para después: credenciales y cliente real de HYSPLIT, integración del s
 ## Pendientes con el IDEAM
 
 - Credenciales de la READY Web API (gestión institucional).
-- Si el scraper trae mediciones además de ubicaciones.
+- Confirmar que la capa "Estaciones Calidad del Aire" es la fuente oficial que debe usar Air Tracker, y qué son las 515 estaciones que lista el portal SISAIRE y no están en la capa.
+- Confirmar que SISAIRE publica las horas en hora local de Colombia (UTC−5); el sistema lo asume para convertir a UTC.
 - Mecanismo de autenticación (si lo habrá) y política de acceso (intranet o público).
 - Almacenamiento de archivos (disco local o MinIO) y requisitos del servidor (Docker, dominio, SSL, salida a internet hacia NOAA, NASA y el portal SISAIRE).
 - Si la dispersión (necesaria para el .tif) entra en la primera fase.

@@ -1,15 +1,15 @@
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
+from apps.sisaire.providers.arcgis import ArcgisSisaireProvider
 from apps.sisaire.providers.base import SisaireProvider, SisaireProviderError, StationRecord
 from apps.sisaire.providers.fixture import FixtureSisaireProvider
-from apps.sisaire.providers.scraper import ScraperSisaireProvider
 
-SISAIRE_MODES = ("fixture", "scraper")
+SISAIRE_MODES = ("arcgis", "fixture")
 
 __all__ = [
+    "ArcgisSisaireProvider",
     "FixtureSisaireProvider",
-    "ScraperSisaireProvider",
     "SisaireProvider",
     "SisaireProviderError",
     "StationRecord",
@@ -18,11 +18,11 @@ __all__ = [
 
 
 def get_sisaire_provider() -> SisaireProvider:
-    """Proveedor según SISAIRE_MODE (fixture o scraper)."""
+    """Proveedor según SISAIRE_MODE (arcgis o fixture)."""
+    if settings.SISAIRE_MODE == "arcgis":
+        return ArcgisSisaireProvider()
     if settings.SISAIRE_MODE == "fixture":
         return FixtureSisaireProvider()
-    if settings.SISAIRE_MODE == "scraper":
-        return ScraperSisaireProvider()
     raise ImproperlyConfigured(
-        f"SISAIRE_MODE debe ser 'fixture' o 'scraper' (valor actual: {settings.SISAIRE_MODE!r})."
+        f"SISAIRE_MODE debe ser 'arcgis' o 'fixture' (valor actual: {settings.SISAIRE_MODE!r})."
     )

@@ -1,5 +1,7 @@
 """Generación de archivos SIG de una corrida: Shapefile (zip), KMZ y GeoJSON."""
 
+import csv
+import io
 import json
 import subprocess
 import tempfile
@@ -15,10 +17,12 @@ from apps.exports.attributes import (
     SIMULATED_WARNING,
     ExportData,
     build_export_data,
+    measurements_note,
     readme_text,
 )
 from apps.exports.models import Export
 from apps.hysplit.models import Run
+from apps.sisaire.measurements.services import run_measurements
 
 EXPORT_FORMATS = ("shp", "kmz", "geojson")
 EXTENSIONS = {"shp": "zip", "kmz": "kmz", "geojson": "geojson"}
@@ -31,6 +35,8 @@ CONTENT_TYPES = {
 # KML usa el orden aabbggrr.
 KML_COLORS = ["ff2a2ac9", "ffc27119", "ff3e8a2b"]
 DBF_MAX_TEXT = 254
+# Rombos como en el mapa: azul para estaciones fijas, morado para indicativas.
+KML_STATION_COLORS = {"fija": "ffc27119", "indicativa": "ffb5369c"}
 
 
 class ExportError(Exception):
@@ -53,14 +59,22 @@ def _collection(features: list[dict], name: str) -> dict[str, Any]:
 
 
 def write_geojson(data: ExportData, target: Path) -> None:
-    collection = _collection(data.lines + data.points, "air_tracker")
+    collection = _collection(data.lines + data.points + data.stations, "air_tracker")
     collection["metadata"] = {
         "titulo": data.title,
         "aviso": DISCLAIMER,
         "fuente": data.source,
         "simulada": data.run.simulated,
         **({"advertencia": SIMULATED_WARNING} if data.run.simulated else {}),
+        "estaciones": (
+            "Los puntos con campo 'codigo' son estaciones SISAIRE cercanas a la trayectoria; "
+            "sus mediciones horarias están en el miembro 'mediciones' (unidas por 'codigo')."
+        ),
+        "mediciones_estado": measurements_note(data),
+        "mediciones_fuente": "SISAIRE – IDEAM (datos.gov.co y portal SISAIRE)",
     }
+    # Miembro adicional (RFC 7946, sección 6.1): la tabla de mediciones.
+    collection["mediciones"] = data.measurements
     target.write_text(json.dumps(collection, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
@@ -108,6 +122,16 @@ def _ogr2ogr(source: Path, target: Path, layer: str, geometry_type: str) -> None
         raise ExportError(f"ogr2ogr no pudo generar la capa {layer}: {detail}") from exc
 
 
+def _measurements_csv(rows: list[dict[str, Any]]) -> str:
+    from apps.exports.attributes import MEASUREMENT_FIELDS
+
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=list(MEASUREMENT_FIELDS), lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    return buffer.getvalue()
+
+
 def write_shapefile_zip(data: ExportData, target: Path) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -115,6 +139,15 @@ def write_shapefile_zip(data: ExportData, target: Path) -> None:
             ("trayectorias", "LINESTRING", data.lines),
             ("puntos", "POINT", data.points),
         ]
+        if data.stations:
+            layers.append(("estaciones", "POINT", data.stations))
+        if data.measurements:
+            # Tabla sin geometría: ogr2ogr escribe solo el .dbf.
+            rows = [
+                {"type": "Feature", "geometry": None, "properties": row}
+                for row in data.measurements
+            ]
+            layers.append(("mediciones", "NONE", rows))
         for name, geometry_type, features in layers:
             source = work / f"{name}.geojson"
             source.write_text(
@@ -128,6 +161,8 @@ def write_shapefile_zip(data: ExportData, target: Path) -> None:
                     path = work / f"{name}.{extension}"
                     if path.exists():
                         archive.write(path, path.name)
+            if data.measurements:
+                archive.writestr("mediciones.csv", _measurements_csv(data.measurements))
             archive.writestr("LEAME.txt", readme_text(data))
 
 
@@ -198,8 +233,64 @@ def write_kmz(data: ExportData, target: Path) -> None:
         point = _sub(placemark, "Point")
         _sub(point, "coordinates", _coordinates([feature["geometry"]["coordinates"]]))
 
+    if data.stations:
+        _kml_stations(document, data)
+
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("doc.kml", ET.tostring(kml, encoding="utf-8", xml_declaration=True))
+
+
+def _measurements_table(rows: list[dict[str, Any]]) -> str:
+    """Tabla HTML (hora local × contaminante) para el globo de la estación en el KMZ."""
+    from html import escape
+
+    if not rows:
+        return "<p>Sin mediciones en el periodo de la corrida.</p>"
+    pollutants = sorted({row["contamin"] for row in rows})
+    by_hour: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        by_hour.setdefault(row["ini_local"], {})[row["contamin"]] = row["valor"]
+    unit = escape(rows[0]["unidad"])
+    head = "".join(f"<th>{escape(p)}</th>" for p in pollutants)
+    body = "".join(
+        "<tr><td>"
+        + escape(hour[:16].replace("T", " "))
+        + "</td>"
+        + "".join(f"<td>{values.get(p, '')}</td>" for p in pollutants)
+        + "</tr>"
+        for hour, values in sorted(by_hour.items())
+    )
+    return (
+        f"<p>Mediciones horarias ({unit}), hora local de Colombia (UTC-5). "
+        "Fuente: SISAIRE – IDEAM.</p>"
+        f"<table border='1' cellpadding='2'><tr><th>Hora</th>{head}</tr>{body}</table>"
+    )
+
+
+def _kml_stations(document: ET.Element, data: ExportData) -> None:
+    for kind, color in KML_STATION_COLORS.items():
+        style = _sub(document, "Style", id=f"estacion-{kind}")
+        icon_style = _sub(style, "IconStyle")
+        _sub(icon_style, "color", color)
+        _sub(icon_style, "scale", "0.8")
+        icon = _sub(icon_style, "Icon")
+        _sub(icon, "href", "http://maps.google.com/mapfiles/kml/shapes/square.png")
+    folder = _sub(document, "Folder")
+    _sub(folder, "name", "Estaciones SISAIRE")
+    _sub(folder, "description", measurements_note(data))
+    rows_by_code: dict[str, list[dict[str, Any]]] = {}
+    for row in data.measurements:
+        rows_by_code.setdefault(row["codigo"], []).append(row)
+    for feature in data.stations:
+        props = feature["properties"]
+        kind = "indicativa" if props["tipo"].lower() == "indicativa" else "fija"
+        placemark = _sub(folder, "Placemark")
+        _sub(placemark, "name", props["nombre"])
+        _sub(placemark, "styleUrl", f"#estacion-{kind}")
+        _sub(placemark, "description", _measurements_table(rows_by_code.get(props["codigo"], [])))
+        _extended_data(placemark, props)
+        point = _sub(placemark, "Point")
+        _sub(point, "coordinates", _coordinates([feature["geometry"]["coordinates"]]))
 
 
 WRITERS = {"shp": write_shapefile_zip, "kmz": write_kmz, "geojson": write_geojson}
@@ -213,17 +304,27 @@ def get_or_create_export(run: Run, fmt: str) -> Export:
         raise ExportError("La corrida aún no tiene resultados para exportar.")
 
     root = Path(settings.EXPORTS_ROOT)
+    info = run_measurements(run)
+    # Se reutiliza el archivo solo si las mediciones no han cambiado desde que se generó.
     existing = Export.objects.filter(run=run, format=fmt).first()
-    if existing and (root / existing.file_path).exists():
+    if (
+        existing
+        and existing.content_signature == info.signature
+        and (root / existing.file_path).exists()
+    ):
         return existing
 
     relative = Path(f"run_{run.pk}") / export_filename(run, fmt)
     target = root / relative
     target.parent.mkdir(parents=True, exist_ok=True)
-    WRITERS[fmt](build_export_data(run), target)
+    WRITERS[fmt](build_export_data(run, info), target)
     export, _ = Export.objects.update_or_create(
         run=run,
         format=fmt,
-        defaults={"file_path": relative.as_posix(), "size_bytes": target.stat().st_size},
+        defaults={
+            "file_path": relative.as_posix(),
+            "size_bytes": target.stat().st_size,
+            "content_signature": info.signature,
+        },
     )
     return export

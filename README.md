@@ -48,7 +48,8 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
 | Focos de calor FIRMS | **Datos reales** (requiere una clave gratuita, `FIRMS_MAP_KEY`) |
 | Límites DANE (MGN 2021): búsqueda de municipios y divisiones atravesadas | Funcional (requiere descargar y cargar el shapefile; paso 3 de la instalación) |
 | Corridas HYSPLIT, caché, estados y cuota | Funcional con un **cliente simulado** (`HYSPLIT_MODE=mock`). Faltan las credenciales de la READY Web API de NOAA, que gestiona el IDEAM. |
-| Estaciones SISAIRE | **Datos de ejemplo** (`SISAIRE_MODE=fixture`). La herramienta de scraping está por integrar. |
+| Estaciones SISAIRE | **Datos reales** de la capa pública de estaciones del IDEAM (`SISAIRE_MODE=arcgis`), actualizados una vez al día. |
+| Mediciones SISAIRE de las estaciones cercanas a cada corrida | **Datos reales**: datos.gov.co para los años cerrados y portal SISAIRE para el año en curso. Se muestran en el panel inferior y se incluyen en las exportaciones. |
 | Exportación a Shapefile, KMZ y GeoJSON | Funcional |
 | Exportación a .tif | Pendiente: requiere corridas de dispersión |
 
@@ -181,10 +182,11 @@ Navegador ──► Nginx ──┬──► frontend (React + Leaflet, TypeScri
                       └──► backend (Django + DRF + GeoDjango, Gunicorn)
                                 │       ├──► PostgreSQL + PostGIS (corridas, focos, estaciones, límites DANE)
                                 │       ├──► Redis (caché)
-                                │       └──► FIRMS (NASA)
+                                │       ├──► FIRMS (NASA)
+                                │       └──► Capa de estaciones SISAIRE (ArcGIS del IDEAM)
                                 └──► Celery worker y beat (cola en Redis)
                                         ├──► READY Web API de NOAA (HYSPLIT)
-                                        └──► SISAIRE (herramienta de scraping)
+                                        └──► Capa de estaciones SISAIRE (sincronización diaria)
 ```
 
 | Servicio | Función |
@@ -197,7 +199,7 @@ Navegador ──► Nginx ──┬──► frontend (React + Leaflet, TypeScri
 | `db` | PostgreSQL con PostGIS. |
 | `redis` | Caché y cola de tareas. |
 
-**Adaptadores.** Cada fuente externa se usa a través de una interfaz con una implementación real y otra simulada, elegida con variables de entorno (`HYSPLIT_MODE=mock|live`, `SISAIRE_MODE=fixture|scraper`). La lógica de negocio solo conoce las interfaces, así que pasar a los servicios reales es cuestión de configuración.
+**Adaptadores.** Cada fuente externa se usa a través de una interfaz con una implementación real y otra simulada, elegida con variables de entorno (`HYSPLIT_MODE=mock|live`, `SISAIRE_MODE=arcgis|fixture`). La lógica de negocio solo conoce las interfaces, así que pasar a los servicios reales es cuestión de configuración.
 
 **Caché de corridas.** Cada corrida se identifica con una llave calculada a partir de sus parámetros normalizados. Las coordenadas se redondean a 2 decimales (≈ 1,1 km) para aprovechar mejor la caché; se configura con `HYSPLIT_COORD_DECIMALS`. Las corridas con datos de archivo (GDAS1) sobre fechas pasadas no vencen; las de pronóstico (GFS) vencen según `HYSPLIT_FORECAST_TTL_HOURS`. La justificación de estas y otras decisiones está en [docs/decisiones-tecnicas.md](docs/decisiones-tecnicas.md).
 
@@ -270,7 +272,9 @@ Toda la configuración se hace con variables de entorno en `.env`. En [.env.exam
 | `HYSPLIT_FORECAST_TTL_HOURS` | `6` | Vigencia en caché de las corridas con pronóstico (GFS). |
 | `HYSPLIT_DAILY_LIMIT` / `HYSPLIT_DAILY_RESERVE` | `250` / `30` | Cuota diaria de NOAA y llamadas reservadas para terminar corridas en curso. |
 | `HYSPLIT_RUNS_THROTTLE_RATE` | `30/hour` | Máximo de solicitudes de corridas por dirección IP. |
-| `SISAIRE_MODE` | `fixture` | `fixture` (ejemplo) o `scraper` (pendiente). |
+| `SISAIRE_STATION_BUFFER_KM` | `25` | Distancia máxima de una estación a la trayectoria para incluir sus mediciones. |
+| `SISAIRE_POLLUTANTS` | `PM10,PM2.5,O3,NO2,SO2,CO` | Contaminantes cuyas mediciones se traen. |
+| `SISAIRE_MODE` | `arcgis` | `arcgis` (capa oficial de estaciones del IDEAM) o `fixture` (datos de ejemplo, sin conexión). |
 | `HTTP_PORT` | `8080` | Puerto donde se publica la aplicación. |
 | `VITE_TILE_URL` | OpenStreetMap | Mapa base; en los servidores del IDEAM puede requerirse otro proveedor. |
 
@@ -317,12 +321,9 @@ docker compose exec backend python manage.py migrate
 
 La caché, el seguimiento, la lectura del `tdump`, la tabla de atributos y las exportaciones no cambian.
 
-**SISAIRE, cuando se integre la herramienta de scraping:**
+**SISAIRE ya usa datos reales.** Las estaciones vienen de la capa pública "Estaciones Calidad del Aire" del IDEAM (`SISAIRE_MODE=arcgis`, sin credenciales). La herramienta de scraping prevista inicialmente se descartó; las razones están en [docs/especificaciones-de-diseno.md](docs/especificaciones-de-diseno.md#613-registro-de-cambios-al-diseño) (sección 6.13). Para trabajar sin conexión, use `SISAIRE_MODE=fixture` (estaciones de ejemplo).
 
-1. Implementar `ScraperSisaireProvider.fetch_stations` ([backend/apps/sisaire/providers/scraper.py](backend/apps/sisaire/providers/scraper.py)) para que convierta la salida del scraper en `StationRecord`.
-2. En `.env`, poner `SISAIRE_MODE=scraper`.
-
-La validación, la conservación de la última carga válida y la ejecución programada ya están resueltas.
+Si se cambia de modo, el siguiente arranque del backend carga la nueva fuente. Para forzar una sincronización: `docker compose exec backend python manage.py sync_stations`.
 
 ## Solución de problemas
 

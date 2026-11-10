@@ -17,6 +17,8 @@ class Export(models.Model):
     # Ruta relativa a EXPORTS_ROOT.
     file_path = models.CharField("ruta del archivo", max_length=500)
     size_bytes = models.PositiveBigIntegerField("tamaño (bytes)", null=True, blank=True)
+    # Resume las mediciones SISAIRE incluidas; si cambia, el archivo se regenera.
+    content_signature = models.CharField("firma del contenido", max_length=500, blank=True)
     created_at = models.DateTimeField("generado", auto_now_add=True)
 
     class Meta:

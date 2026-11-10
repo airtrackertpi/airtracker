@@ -4,7 +4,17 @@ export type PopupRow = [label: string, value: string]
  * Contenido de una ventana emergente como nodos DOM (no HTML en texto), para
  * que ningún dato externo, como un nombre de estación, se interprete como HTML.
  */
-export function popupContent(title: string, rows: PopupRow[], note?: string): HTMLElement {
+export interface PopupLink {
+  href: string
+  label: string
+}
+
+export function popupContent(
+  title: string,
+  rows: PopupRow[],
+  note?: string,
+  link?: PopupLink,
+): HTMLElement {
   const container = document.createElement('div')
   container.className = 'popup'
 
@@ -23,6 +33,17 @@ export function popupContent(title: string, rows: PopupRow[], note?: string): HT
     row.prepend(header)
   }
   container.append(table)
+
+  // Solo enlaces HTTPS: el destino viene de una fuente externa.
+  if (link && link.href.startsWith('https://')) {
+    const anchor = document.createElement('a')
+    anchor.className = 'popup-link'
+    anchor.href = link.href
+    anchor.target = '_blank'
+    anchor.rel = 'noopener noreferrer'
+    anchor.textContent = link.label
+    container.append(anchor)
+  }
 
   if (note) {
     const footer = document.createElement('div')
