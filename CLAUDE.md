@@ -123,6 +123,7 @@ Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, fron
 - Flechas de dirección en las trayectorias, perfil vertical ligado al mapa y a la tabla de nodos, y marca de pronóstico (GFS) en la interfaz y las exportaciones (docs/decisiones-tecnicas.md, sección 17).
 - Exportación a Shapefile, KMZ y GeoJSON (`/api/runs/{id}/export/...`), también de varias corridas en un archivo (`/api/runs/export/{formato}/?ids=...`), con nombre legible y municipio por nodo, y capa `focos` con los focos FIRMS a menos de 25 km de la trayectoria en las horas de la corrida, que también se ven en el mapa al abrir la corrida (docs/decisiones-tecnicas.md, sección 20).
 - Coordenadas en grados decimales o en grados, minutos y segundos, y filtros por trayectoria, departamento y horas (docs/decisiones-tecnicas.md, sección 18).
+- Barra lateral tipo rail de iconos con paneles flotantes (origen, corrida, resultados, focos, estaciones); el estado de la corrida y los errores de cada capa se ven en badges sin expandir (docs/decisiones-tecnicas.md, sección 21).
 
 Quedan para después: validar corridas reales contra la web de HYSPLIT, definir cómo correrá HYSPLIT en producción en el IDEAM, exportación .tif (requiere corridas de dispersión), autenticación y despliegue en el servidor del IDEAM (plantilla HTTPS en `nginx/production.conf`).
 

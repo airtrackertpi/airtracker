@@ -1,0 +1,194 @@
+/* Barra lateral: rail delgado de iconos más la columna de contenido. */
+
+.sidebar {
+  display: flex;
+  min-height: 0;
+  background: var(--ink-900);
+  border-right: 1px solid var(--color-border);
+}
+
+/* Rail delgado: un icono por sección. */
+.rail {
+  flex: none;
+  width: 3.4rem;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--color-border);
+}
+
+.rail-button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 3.4rem;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  color: var(--color-muted);
+}
+
+.rail-button:hover {
+  color: var(--color-heading);
+  background: var(--ink-800);
+}
+
+.rail-button.active {
+  color: var(--accent-400);
+  background: var(--ink-600);
+}
+
+.rail-button svg {
+  width: 1.25rem;
+  height: 1.25rem;
+}
+
+/* Badges pegados al icono. */
+.rail-icon {
+  position: relative;
+  display: flex;
+}
+
+.rail-spinner {
+  position: absolute;
+  top: -0.35rem;
+  right: -0.55rem;
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  animation: rail-spin 0.9s linear infinite;
+}
+
+.rail-spinner-queued {
+  border-top-color: var(--color-info-text);
+}
+
+.rail-spinner-running {
+  border-top-color: var(--color-warning-text);
+}
+
+@keyframes rail-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Estados terminados: punto fijo. */
+.rail-dot {
+  position: absolute;
+  top: -0.3rem;
+  right: -0.5rem;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+}
+
+.rail-dot-completed {
+  background: var(--color-success-text);
+}
+
+.rail-dot-failed {
+  background: var(--color-error-text);
+}
+
+/* Alerta de error de una capa, en el icono de su sección. */
+.rail-dot-error {
+  top: auto;
+  bottom: -0.3rem;
+  background: var(--color-error-text);
+}
+
+/* Alerta global de configuración, al final del rail. */
+.rail-alert {
+  margin-top: auto;
+  display: flex;
+  justify-content: center;
+  padding: 0.2rem;
+  color: var(--color-error-text);
+}
+
+.rail-alert svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+/* Columna de contenido: todas las secciones montadas, visible solo la abierta. */
+.rail-content {
+  width: 380px;
+  flex: none;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.3rem;
+}
+
+/* Secciones como texto dentro de la barra lateral: sin tarjeta ni borde. */
+.rail-content .panel {
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.section-card-body {
+  padding: 0 0.85rem;
+}
+
+.section-card {
+  margin-bottom: 1rem;
+}
+
+.section-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  /* Alineado con el cuerpo de la tarjeta. */
+  padding: 0.75rem 0.85rem;
+  margin-bottom: 0.6rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.section-card-header h2 {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-400);
+}
+
+.section-card-close {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--color-muted);
+}
+
+.section-card-close:hover {
+  color: var(--color-error-text);
+  background: var(--ink-700);
+}
+
+.section-card-close svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+@media (max-width: 900px) {
+  .sidebar {
+    border-right: none;
+  }
+
+  .rail-content {
+    width: min(380px, calc(100vw - 4rem));
+  }
+}

@@ -32,3 +32,10 @@ Thumbs.db
 # Datos geográficos de gran tamaño (se descargan aparte; ver data/README.md)
 data/*
 !data/README.md
+
+# Docker
+docker-compose.override.yml
+
+# Docs
+docs/backlog.md
+docs/plan.md

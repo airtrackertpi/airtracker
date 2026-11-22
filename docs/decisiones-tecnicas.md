@@ -401,3 +401,25 @@ En el mapa, los focos se consultan por el área visible y las fechas del filtro 
 ### Campos
 
 `corrida`, `id_foco`, `fuente`, `satelite`, `instrum`, `fecha_utc`, `fecha_loc`, `confianza`, `brillo_k`, `frp_mw`, `dia_noche`, `lat`, `lon` y `dist_km`. La descripción de cada uno va en `LEAME.txt`, con la cita de FIRMS que piden sus condiciones de uso.
+
+## 21. Barra lateral tipo rail de iconos con paneles flotantes
+
+La interfaz principal deja la columna apilada de paneles y pasa a un rail delgado de iconos (`frontend/src/components/Sidebar/`), uno por sección (origen, corrida, resultados, focos, estaciones), ordenado según el flujo de trabajo del técnico, para que el mapa sea el protagonista.
+
+### Comportamiento
+
+- Un solo panel abierto a la vez. Todos los paneles **permanecen montados** y se ocultan con el atributo `hidden`: al cambiar de sección cada panel conserva su estado interno (campos del formulario, filtros, scroll del histórico). El costo es solo de render; ningún panel oculto hace consultas ni timers propios (el trabajo en segundo plano vive en hooks de `App`, igual que antes).
+- La sección abierta la controla `App` mediante `useRailSection`: clic en un icono expande o colapsa (colapsar borra la persistencia), y la última sección se recuerda en localStorage (`airtracker.railSection`, validada contra las secciones existentes). Por defecto no hay ninguna abierta: el mapa manda y los badges guían.
+- El envío de una corrida salta automáticamente a la sección "resultados" (estado + histórico/cuota unificados), donde se vigila su avance.
+- El encabezado, el aviso de responsabilidad y el panel inferior de atributos no cambiaron.
+
+### Badges y errores en el rail
+
+- Icono "resultados": estado de la corrida sin expandir — spinner azul en cola, naranja calculando, punto verde completada, rojo fallada (`RUN_BADGE_CLASS` en `App.tsx`, exhaustivo por estado).
+- Error de una capa (histórico/cuota/seguimiento, FIRMS, SISAIRE): punto rojo al pie del icono de su sección, con el mensaje completo en el tooltip (`sectionErrors` en `App`).
+- Error de configuración global (backend sin responder): ⚠ al pie del rail, siempre visible, con el mensaje en el tooltip y el aviso detallado al expandir cualquier sección.
+- Los errores de una capa no bloquean el resto: con FIRMS caído se sigue pudiendo correr HYSPLIT y ver estaciones. El error global sí indica que la app entera no funciona.
+
+### Estructura
+
+`Sidebar/` agrupa todo lo de la barra lateral: `Sidebar.tsx` (composición, controlada por `App`), `SidebarRail.tsx` (nav de iconos y badges), `sections.ts` (ids y etiquetas, única fuente de verdad), `icons.tsx` (SVG inline, sin dependencias nuevas), `useRailSection.ts` (estado y persistencia) y `Sidebar.css` (estilos propios, fuera de `index.css`). Textos en español, identificadores en inglés, según las convenciones del repo.
