@@ -1,4 +1,4 @@
-/** Iconos SVG inline del rail */
+/** Iconos SVG inline. */
 
 export function OriginIcon() {
   return (

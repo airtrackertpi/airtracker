@@ -1,4 +1,8 @@
+import { useState } from 'react'
 import type { AppConfig } from '../api/types'
+import { CloseIcon } from './Sidebar/icons'
+
+const DISCLAIMER_KEY = 'airtracker.disclaimerClosed'
 
 function ModeBadges({ config }: { config: AppConfig }) {
   return (
@@ -38,11 +42,37 @@ export function Header({ config }: { config: AppConfig | null }) {
 }
 
 export function Disclaimer() {
+  const [closed, setClosed] = useState(() => {
+    try {
+      return window.localStorage.getItem(DISCLAIMER_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  if (closed) return null
   return (
     <div className="disclaimer" role="note">
-      <strong>Herramienta informativa.</strong> Air Tracker superpone datos de NOAA (HYSPLIT),
-      NASA (FIRMS) e IDEAM (SISAIRE). No constituye un pronunciamiento oficial del IDEAM ni
-      establece relaciones de causa entre las capas; la interpretación corresponde al usuario.
+      <p>
+        <strong>Herramienta informativa.</strong> Air Tracker superpone datos de NOAA (HYSPLIT),
+        NASA (FIRMS) e IDEAM (SISAIRE). No constituye un pronunciamiento oficial del IDEAM ni
+        establece relaciones de causa entre las capas; la interpretación corresponde al usuario.
+      </p>
+      <button
+        type="button"
+        className="disclaimer-close"
+        title="Cerrar aviso"
+        aria-label="Cerrar el aviso de responsabilidad"
+        onClick={() => {
+          setClosed(true)
+          try {
+            window.localStorage.setItem(DISCLAIMER_KEY, '1')
+          } catch {
+            // Sin almacenamiento del navegador el aviso vuelve al recargar.
+          }
+        }}
+      >
+        <CloseIcon />
+      </button>
     </div>
   )
 }

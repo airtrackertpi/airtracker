@@ -64,8 +64,8 @@ a {
 /* --- Estructura --------------------------------------------------------- */
 
 .app {
-  display: grid;
-  grid-template-rows: auto auto 1fr;
+  display: flex;
+  flex-direction: column;
   height: 100vh;
 }
 
@@ -98,6 +98,9 @@ a {
 }
 
 .disclaimer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
   padding: 0.45rem 1rem;
   font-size: 0.82rem;
   background: var(--color-warning-bg);
@@ -105,8 +108,38 @@ a {
   color: var(--color-warning-text);
 }
 
+.disclaimer p {
+  margin: 0;
+  flex: 1;
+}
+
+.disclaimer-close {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius);
+  color: var(--color-warning-text);
+}
+
+.disclaimer-close:hover {
+  color: var(--color-heading);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.disclaimer-close svg {
+  width: 0.85rem;
+  height: 0.85rem;
+}
+
 .app-body {
   display: grid;
+  flex: 1;
   /* minmax(0, 1fr): permite que la columna del mapa encoja aunque su contenido
      (p. ej. el SVG del perfil con ancho en px) pida más espacio. */
   grid-template-columns: auto minmax(0, 1fr);
