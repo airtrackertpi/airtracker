@@ -283,3 +283,15 @@ El detalle de implementación está en `docs/decisiones-tecnicas.md`, sección 1
   - instalar HYSPLIT en el servidor del IDEAM con los archivos meteorológicos de NOAA, como un nuevo adaptador del cliente.
 - El detalle está en `docs/decisiones-tecnicas.md`, sección 19.
 - El seguimiento del estado se ajustó al calendario que recomienda NOAA (3, 2 y luego 1 minuto entre consultas), que consume menos cuota.
+
+### Ajustes pedidos por el IDEAM (noviembre de 2026)
+
+En la revisión de noviembre de 2026 el IDEAM pidió:
+
+- **Terminología:** llamar "Trayectoria (forward)" a la opción que antes decía "Hacia adelante", y "puntos de calor" a los focos de calor de FIRMS, en la interfaz y en los archivos exportados.
+- **Perfil vertical** al inicio de la tabla de atributos.
+- **Radio ajustable:** cambiar en la interfaz, por separado, la distancia a la trayectoria de las estaciones SISAIRE y de los puntos de calor (25 km por defecto, hasta 100 km configurables). El criterio sigue siendo espacial, no causal (RF11 y RF14), y las exportaciones anotan el radio usado.
+- **Archivo meteorológico:** el IDEAM pidió elegir el archivo GDAS, como en la web de HYSPLIT. La READY Web API no lo permite, porque NOAA escoge el archivo según la fecha y la duración. En su lugar, Air Tracker muestra el archivo que usó HYSPLIT (por ejemplo `gdas1.feb25.w3`), leído de su propia salida.
+- **Otros archivos históricos:** la API solo ofrece GDAS1 (1°) como archivo histórico; GDAS 0,5° y GFS 0,25° de archivo, que sí están en la web de HYSPLIT, no están disponibles por esta vía.
+
+El detalle está en `docs/decisiones-tecnicas.md`, sección 22.

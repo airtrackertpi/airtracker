@@ -23,6 +23,15 @@ class TdumpParseError(ValueError):
 
 
 @dataclass(frozen=True)
+class MetGrid:
+    """Archivo meteorológico que HYSPLIT declara en el encabezado: modelo e inicio."""
+
+    model: str
+    start: datetime
+    forecast_hour: int = 0
+
+
+@dataclass(frozen=True)
 class TdumpPoint:
     timestamp: datetime
     age_hours: float
@@ -30,6 +39,7 @@ class TdumpPoint:
     longitude: float
     height_m: float
     diagnostics: dict[str, float] = field(default_factory=dict)
+    grid: int = 1  # número (desde 1) del archivo meteorológico con que se calculó
 
     @property
     def pressure_hpa(self) -> float | None:
@@ -49,9 +59,13 @@ class TdumpTrajectory:
 class Tdump:
     direction: str
     vertical_motion: str
-    met_models: list[str]
+    met_grids: list[MetGrid]
     diagnostic_names: list[str]
     trajectories: list[TdumpTrajectory]
+
+    @property
+    def met_models(self) -> list[str]:
+        return [grid.model for grid in self.met_grids]
 
 
 def _year(token: str) -> int:
@@ -61,13 +75,20 @@ def _year(token: str) -> int:
     return 2000 + value if value < 70 else 1900 + value
 
 
+def _met_grid(tokens: list[str]) -> MetGrid:
+    """Línea de malla: modelo, año, mes, día, hora y hora de pronóstico."""
+    year, month, day, hour = _year(tokens[1]), *(int(t) for t in tokens[2:5])
+    forecast_hour = int(tokens[5]) if len(tokens) > 5 else 0
+    return MetGrid(tokens[0], datetime(year, month, day, hour, tzinfo=UTC), forecast_hour)
+
+
 def parse_tdump(text: str) -> Tdump:
     lines = [line for line in text.splitlines() if line.strip()]
     try:
         pos = 0
         grid_count = int(lines[pos].split()[0])
         pos += 1
-        models = [lines[pos + i].split()[0] for i in range(grid_count)]
+        grids = [_met_grid(lines[pos + i].split()) for i in range(grid_count)]
         pos += grid_count
 
         tokens = lines[pos].split()
@@ -111,6 +132,7 @@ def parse_tdump(text: str) -> Tdump:
                     longitude=float(tokens[10]),
                     height_m=float(tokens[11]),
                     diagnostics=diagnostics,
+                    grid=int(tokens[1]),
                 )
             )
     except TdumpParseError:
@@ -128,13 +150,12 @@ def parse_tdump(text: str) -> Tdump:
         )
         for index, (start_time, latitude, longitude, height) in enumerate(starts, start=1)
     ]
-    return Tdump(direction, vertical_motion, models, diagnostic_names, trajectories)
+    return Tdump(direction, vertical_motion, grids, diagnostic_names, trajectories)
 
 
 def format_tdump(
     *,
-    model: str,
-    met_start: datetime,
+    grids: list[MetGrid],
     direction: str,
     vertical_motion: str,
     trajectories: list[TdumpTrajectory],
@@ -144,7 +165,10 @@ def format_tdump(
     def date_fields(moment: datetime) -> str:
         return f"{moment.year % 100:6d}{moment.month:6d}{moment.day:6d}{moment.hour:6d}"
 
-    lines = [f"{1:6d}{1:6d}", f"{model:>8s}{date_fields(met_start)}{0:6d}"]
+    lines = [f"{len(grids):6d}{1:6d}"]
+    lines += [
+        f"{grid.model:>8s}{date_fields(grid.start)}{grid.forecast_hour:6d}" for grid in grids
+    ]
     lines.append(f"{len(trajectories):6d} {direction.upper():<8s} {vertical_motion:<8s}")
     for trajectory in trajectories:
         lines.append(
@@ -163,7 +187,8 @@ def format_tdump(
             point = trajectory.points[step]
             pressure = point.pressure_hpa if point.pressure_hpa is not None else 0.0
             lines.append(
-                f"{index:6d}{1:6d}{date_fields(point.timestamp)}{point.timestamp.minute:6d}"
+                f"{index:6d}{point.grid:6d}{date_fields(point.timestamp)}"
+                f"{point.timestamp.minute:6d}"
                 f"{0:6d}{point.age_hours:8.1f}{point.latitude:9.3f}{point.longitude:9.3f}"
                 f"{point.height_m:9.1f}{pressure:9.1f}"
             )

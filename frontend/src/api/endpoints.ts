@@ -22,6 +22,11 @@ export interface HotspotQuery {
   sources: string[]
 }
 
+/** ?buffer_km= con el radio elegido; sin radio, el backend usa el de la configuración. */
+function bufferQuery(bufferKm: number | null): string {
+  return bufferKm === null ? '' : `?${new URLSearchParams({ buffer_km: String(bufferKm) })}`
+}
+
 export const api = {
   config: (signal?: AbortSignal) => apiFetch<AppConfig>('/config/', { signal }),
 
@@ -54,11 +59,11 @@ export const api = {
   trajectories: (id: number, signal?: AbortSignal) =>
     apiFetch<TrajectoryCollection>(`/runs/${id}/trajectories/`, { signal }),
 
-  runStations: (id: number, signal?: AbortSignal) =>
-    apiFetch<RunStationCollection>(`/runs/${id}/stations/`, { signal }),
+  runStations: (id: number, bufferKm: number | null, signal?: AbortSignal) =>
+    apiFetch<RunStationCollection>(`/runs/${id}/stations/${bufferQuery(bufferKm)}`, { signal }),
 
-  runHotspots: (id: number, signal?: AbortSignal) =>
-    apiFetch<RunHotspotCollection>(`/runs/${id}/hotspots/`, { signal }),
+  runHotspots: (id: number, bufferKm: number | null, signal?: AbortSignal) =>
+    apiFetch<RunHotspotCollection>(`/runs/${id}/hotspots/${bufferQuery(bufferKm)}`, { signal }),
 
   quota: (signal?: AbortSignal) => apiFetch<Quota>('/hysplit/quota/', { signal }),
 

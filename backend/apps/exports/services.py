@@ -43,7 +43,7 @@ KML_COLORS = ["ff2a2ac9", "ffc27119", "ff3e8a2b"]
 DBF_MAX_TEXT = 254
 # Rombos como en el mapa: azul para estaciones fijas, morado para indicativas.
 KML_STATION_COLORS = {"fija": "ffc27119", "indicativa": "ffb5369c"}
-# Focos de calor en naranja, como en el mapa.
+# Puntos de calor en naranja, como en el mapa.
 KML_HOTSPOT_COLOR = "ff1a7cf5"
 
 
@@ -85,7 +85,7 @@ def write_geojson(data: ExportData, target: Path) -> None:
         _with_layer(data.lines, "trayectoria")
         + _with_layer(data.points, "nodo")
         + _with_layer(data.stations, "estacion")
-        + _with_layer(data.hotspots, "foco"),
+        + _with_layer(data.hotspots, "punto_calor"),
         "air_tracker",
     )
     collection["metadata"] = {
@@ -104,10 +104,10 @@ def write_geojson(data: ExportData, target: Path) -> None:
         "mediciones_fuente": "SISAIRE – IDEAM (datos.gov.co y portal SISAIRE)",
         "capas": (
             "El campo 'capa' distingue cada elemento: trayectoria, nodo, estacion (SISAIRE) "
-            "o foco (FIRMS)."
+            "o punto_calor (FIRMS)."
         ),
-        "focos_estado": hotspots_note(data),
-        "focos_fuente": "NASA FIRMS (https://firms.modaps.eosdis.nasa.gov/)",
+        "puntos_calor_estado": hotspots_note(data),
+        "puntos_calor_fuente": "NASA FIRMS (https://firms.modaps.eosdis.nasa.gov/)",
     }
     # Miembro adicional (RFC 7946, sección 6.1): la tabla de mediciones.
     collection["mediciones"] = data.measurements
@@ -178,7 +178,7 @@ def write_shapefile_zip(data: ExportData, target: Path) -> None:
         if data.stations:
             layers.append(("estaciones", "POINT", data.stations))
         if data.hotspots:
-            layers.append(("focos", "POINT", data.hotspots))
+            layers.append(("puntos_calor", "POINT", data.hotspots))
         if data.measurements:
             # Tabla sin geometría: ogr2ogr escribe solo el .dbf.
             rows = [
@@ -366,7 +366,7 @@ def _kml_stations(document: ET.Element, data: ExportData) -> None:
 
 
 def _kml_hotspots(document: ET.Element, data: ExportData) -> None:
-    style = _sub(document, "Style", id="foco")
+    style = _sub(document, "Style", id="punto-calor")
     icon_style = _sub(style, "IconStyle")
     _sub(icon_style, "color", KML_HOTSPOT_COLOR)
     _sub(icon_style, "scale", "0.6")
@@ -375,20 +375,20 @@ def _kml_hotspots(document: ET.Element, data: ExportData) -> None:
     label_style = _sub(style, "LabelStyle")
     _sub(label_style, "scale", "0")
     folder = _sub(document, "Folder")
-    _sub(folder, "name", "Focos de calor (FIRMS)")
+    _sub(folder, "name", "Puntos de calor (FIRMS)")
     _sub(folder, "description", hotspots_note(data))
     parents: dict[int, ET.Element] = {}
     for run in data.runs:
         if data.combined:
             parents[run.pk] = _sub(folder, "Folder")
-            _sub(parents[run.pk], "name", f"Focos · corrida {run.pk}")
+            _sub(parents[run.pk], "name", f"Puntos de calor · corrida {run.pk}")
         else:
             parents[run.pk] = folder
     for feature in data.hotspots:
         props = feature["properties"]
         placemark = _sub(parents[props["corrida"]], "Placemark")
         _sub(placemark, "name", f"{props['fuente']} · {props['fecha_utc']}")
-        _sub(placemark, "styleUrl", "#foco")
+        _sub(placemark, "styleUrl", "#punto-calor")
         _extended_data(placemark, props)
         point = _sub(placemark, "Point")
         _sub(point, "coordinates", _coordinates([feature["geometry"]["coordinates"]]))
@@ -397,21 +397,31 @@ def _kml_hotspots(document: ET.Element, data: ExportData) -> None:
 WRITERS = {"shp": write_shapefile_zip, "kmz": write_kmz, "geojson": write_geojson}
 # Se incrementa cuando cambia el contenido de los archivos (campos, avisos), para que
 # los ya generados se vuelvan a crear.
-EXPORT_LAYOUT_VERSION = 4
+EXPORT_LAYOUT_VERSION = 5
 
 
-def get_or_create_export(run: Run, fmt: str) -> Export:
-    """Devuelve el archivo ya generado o lo genera. La corrida debe estar completada."""
+def get_or_create_export(
+    run: Run,
+    fmt: str,
+    *,
+    stations_km: float | None = None,
+    hotspots_km: float | None = None,
+) -> Export:
+    """Devuelve el archivo ya generado o lo genera. La corrida debe estar completada.
+
+    stations_km y hotspots_km: radios elegidos por el usuario (None: por defecto).
+    """
     if fmt not in EXPORT_FORMATS:
         raise ExportError(f"Formato no soportado: {fmt}.")
     if run.status != Run.Status.COMPLETED:
         raise ExportError("La corrida aún no tiene resultados para exportar.")
 
     root = Path(settings.EXPORTS_ROOT)
-    info = run_measurements(run)
-    fires = run_hotspots(run)
+    info = run_measurements(run, buffer_km=stations_km)
+    fires = run_hotspots(run, buffer_km=hotspots_km)
     signature = f"v{EXPORT_LAYOUT_VERSION}:{info.signature}:{fires.signature}"
-    # Se reutiliza el archivo solo si el formato, las mediciones y los focos no han cambiado.
+    # Se reutiliza el archivo solo si el formato, los radios, las mediciones y los puntos de
+    # calor no han cambiado (las firmas incluyen el radio).
     existing = Export.objects.filter(run=run, format=fmt).first()
     if (
         existing
@@ -436,7 +446,13 @@ def get_or_create_export(run: Run, fmt: str) -> Export:
     return export
 
 
-def generate_combined_export(runs: list[Run], fmt: str) -> bytes:
+def generate_combined_export(
+    runs: list[Run],
+    fmt: str,
+    *,
+    stations_km: float | None = None,
+    hotspots_km: float | None = None,
+) -> bytes:
     """Genera un archivo con varias corridas completadas. No se guarda: se arma a pedido."""
     if fmt not in EXPORT_FORMATS:
         raise ExportError(f"Formato no soportado: {fmt}.")
@@ -445,5 +461,10 @@ def generate_combined_export(runs: list[Run], fmt: str) -> bytes:
         raise ExportError(f"Corridas sin resultados: {', '.join(map(str, pending))}.")
     with tempfile.TemporaryDirectory() as tmp:
         target = Path(tmp) / f"combinado.{EXTENSIONS[fmt]}"
-        WRITERS[fmt](build_combined_export_data(runs), target)
+        data = build_combined_export_data(
+            runs,
+            [run_measurements(run, buffer_km=stations_km) for run in runs],
+            [run_hotspots(run, buffer_km=hotspots_km) for run in runs],
+        )
+        WRITERS[fmt](data, target)
         return target.read_bytes()

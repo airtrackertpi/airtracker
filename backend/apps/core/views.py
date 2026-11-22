@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.boundaries.services import boundaries_loaded
+from apps.core.buffers import MIN_BUFFER_KM
 from apps.firms.client import FIRMS_SOURCES
 from apps.hysplit import params as hysplit_params
 from apps.hysplit.models import Run
@@ -55,6 +56,13 @@ class ConfigView(APIView):
                     "max_area_deg2": settings.FIRMS_MAX_AREA_DEG2,
                 },
                 "sisaire": {"mode": settings.SISAIRE_MODE},
+                # Radios (km) de los puntos de calor y las estaciones cercanas a una corrida.
+                "run_buffers": {
+                    "hotspots_km": settings.FIRMS_RUN_BUFFER_KM,
+                    "stations_km": settings.SISAIRE_STATION_BUFFER_KM,
+                    "min_km": MIN_BUFFER_KM,
+                    "max_km": settings.RUN_BUFFER_MAX_KM,
+                },
                 "boundaries": {"loaded": boundaries_loaded()},
                 "exports": {"max_runs": settings.EXPORT_MAX_RUNS},
             }

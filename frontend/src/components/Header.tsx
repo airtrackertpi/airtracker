@@ -33,7 +33,7 @@ export function Header({ config }: { config: AppConfig | null }) {
         <img src="/favicon.svg" alt="" width={32} height={32} />
         <div>
           <h1>Air Tracker</h1>
-          <p>Trayectorias HYSPLIT, focos de calor FIRMS y estaciones SISAIRE</p>
+          <p>Trayectorias HYSPLIT, puntos de calor FIRMS y estaciones SISAIRE</p>
         </div>
       </div>
       {config && <ModeBadges config={config} />}

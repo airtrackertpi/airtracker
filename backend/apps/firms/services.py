@@ -1,4 +1,4 @@
-"""Consulta de focos de calor: descarga desde FIRMS, almacenamiento y lectura."""
+"""Consulta de puntos de calor: descarga desde FIRMS, almacenamiento y lectura."""
 
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed

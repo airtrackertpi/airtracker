@@ -10,7 +10,7 @@ class Run(models.Model):
         DISPERSION = "dispersion", "Dispersión"
 
     class Direction(models.TextChoices):
-        FORWARD = "forward", "Hacia adelante (forward)"
+        FORWARD = "forward", "Trayectoria (forward)"
         BACKWARD = "backward", "Retrotrayectoria (backward)"
 
     class Dataset(models.TextChoices):

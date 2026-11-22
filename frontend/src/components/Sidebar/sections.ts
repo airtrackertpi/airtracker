@@ -5,6 +5,6 @@ export const SECTIONS: { id: RailSectionId; label: string }[] = [
   { id: 'origin', label: 'Ubicación de origen' },
   { id: 'run', label: 'Corrida HYSPLIT' },
   { id: 'results', label: 'Resultados' },
-  { id: 'hotspots', label: 'Focos de calor (FIRMS)' },
+  { id: 'hotspots', label: 'Puntos de calor (FIRMS)' },
   { id: 'stations', label: 'Estaciones SISAIRE' },
 ]

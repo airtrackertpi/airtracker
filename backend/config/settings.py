@@ -204,6 +204,10 @@ FIRMS_TIMEOUT_SECONDS = env_int("FIRMS_TIMEOUT_SECONDS", 60)
 # Focos que se exportan con cada corrida: a menos de esta distancia (km) de alguna
 # trayectoria, en las horas de la corrida. Criterio espacial, no causal.
 FIRMS_RUN_BUFFER_KM = env_float("FIRMS_RUN_BUFFER_KM", 25.0)
+# Radio máximo (km) que el usuario puede elegir en la interfaz para los puntos de calor
+# y las estaciones cercanas a una corrida. Más radio implica más descargas de FIRMS y
+# del portal SISAIRE (una a la vez); ver decisiones-tecnicas.md, sección 22.
+RUN_BUFFER_MAX_KM = env_float("RUN_BUFFER_MAX_KM", 100.0)
 
 # --- SISAIRE (IDEAM) -----------------------------------------------------------
 

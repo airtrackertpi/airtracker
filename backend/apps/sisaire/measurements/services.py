@@ -1,7 +1,8 @@
 """Mediciones SISAIRE de las estaciones cercanas a una corrida.
 
-- Estaciones: las vigentes a menos de SISAIRE_STATION_BUFFER_KM de alguna
-  trayectoria de la corrida (filtro espacial; no implica relación causal).
+- Estaciones: las vigentes a menos de buffer_km de alguna trayectoria de la
+  corrida (SISAIRE_STATION_BUFFER_KM por defecto; el usuario lo ajusta hasta
+  RUN_BUFFER_MAX_KM). Es un filtro espacial; no implica relación causal.
 - Periodo: las horas que cubre la corrida (hacia atrás desde el inicio en una
   retrotrayectoria, hacia adelante en una directa), sin pasar de la hora actual.
 - Contaminantes: SISAIRE_POLLUTANTS (criterio), según lo que mida cada estación.
@@ -68,8 +69,12 @@ class MeasurementStatus:
 # --- Estaciones, periodo y contaminantes ----------------------------------------
 
 
-def nearby_stations(run: Run) -> list[NearbyStation]:
-    buffer_m = settings.SISAIRE_STATION_BUFFER_KM * 1000
+def station_buffer_km(buffer_km: float | None) -> float:
+    return settings.SISAIRE_STATION_BUFFER_KM if buffer_km is None else buffer_km
+
+
+def nearby_stations(run: Run, buffer_km: float | None = None) -> list[NearbyStation]:
+    buffer_m = station_buffer_km(buffer_km) * 1000
     with connection.cursor() as cursor:
         cursor.execute(NEARBY_STATIONS_SQL, [run.pk, buffer_m])
         distances = {station_id: distance for station_id, distance in cursor.fetchall()}
@@ -227,10 +232,11 @@ def ensure_run_measurements(
     open_data: OpenDataClient | None = None,
     portal: PortalClient | None = None,
     now: datetime | None = None,
+    buffer_km: float | None = None,
 ) -> int:
     """Descarga las mediciones que falten para la corrida. Devuelve cuántas guardó."""
     now = now or timezone.now()
-    stations = [item.station for item in nearby_stations(run)]
+    stations = [item.station for item in nearby_stations(run, buffer_km)]
     days = window_days(*run_window(run, now))
     pending = missing_days(stations, days, now)
     if not pending:
@@ -268,8 +274,10 @@ class PortalBusyError(Exception):
 # --- Estado y solicitud asíncrona -----------------------------------------------
 
 
-def measurement_status(run: Run, now: datetime | None = None) -> MeasurementStatus:
-    stations = [item.station for item in nearby_stations(run)]
+def measurement_status(
+    run: Run, now: datetime | None = None, buffer_km: float | None = None
+) -> MeasurementStatus:
+    stations = [item.station for item in nearby_stations(run, buffer_km)]
     pending = missing_days(stations, window_days(*run_window(run, now)), now)
     count = sum(len(days) for days in pending.values())
     if not pending:
@@ -282,24 +290,29 @@ def measurement_status(run: Run, now: datetime | None = None) -> MeasurementStat
     return MeasurementStatus("pending", count)
 
 
-def request_run_measurements(run: Run) -> MeasurementStatus:
-    """Encola la descarga si faltan mediciones y no hay otra en curso para la corrida."""
-    status = measurement_status(run)
+def request_run_measurements(run: Run, buffer_km: float | None = None) -> MeasurementStatus:
+    """Encola la descarga si faltan mediciones y no hay otra en curso para la corrida.
+
+    Si hay otra en curso (por ejemplo, con otro radio), la siguiente consulta del
+    cliente encola la que falte cuando esa termine.
+    """
+    status = measurement_status(run, buffer_km=buffer_km)
     if status.state != "pending":
         return status
     if cache.add(RUN_LOCK_KEY.format(run.pk), True, timeout=settings.SISAIRE_RUN_LOCK_SECONDS):
         from apps.sisaire.tasks import fetch_run_measurements_task
 
-        transaction.on_commit(lambda: fetch_run_measurements_task.delay(run.pk))
+        radius = station_buffer_km(buffer_km)
+        transaction.on_commit(lambda: fetch_run_measurements_task.delay(run.pk, radius))
         return MeasurementStatus("loading", status.missing_days)
     return MeasurementStatus("loading", status.missing_days)
 
 
-def run_fetch_task(run_id: int) -> str:
+def run_fetch_task(run_id: int, buffer_km: float | None = None) -> str:
     """Cuerpo de la tarea de Celery. Devuelve 'done', 'busy' o 'error'."""
     run = Run.objects.get(pk=run_id)
     try:
-        ensure_run_measurements(run)
+        ensure_run_measurements(run, buffer_km=buffer_km)
     except PortalBusyError:
         return "busy"
     except Exception as exc:
@@ -328,6 +341,7 @@ class RunMeasurements:
     stations: list[NearbyStation]
     measurements: dict[int, list[SisaireMeasurement]]  # id de estación → mediciones
     status: MeasurementStatus
+    buffer_km: float
 
     @property
     def signature(self) -> str:
@@ -337,7 +351,7 @@ class RunMeasurements:
         corregir mediciones recientes al volver a consultarlas.
         """
         digest = hashlib.sha256()
-        digest.update(self.status.state.encode())
+        digest.update(f"{self.status.state}|{self.buffer_km:g}".encode())
         for item in self.stations:
             digest.update(f"|{item.station.code}:{item.distance_km}".encode())
             for m in self.measurements.get(item.station.pk, []):
@@ -345,9 +359,12 @@ class RunMeasurements:
         return digest.hexdigest()
 
 
-def run_measurements(run: Run, now: datetime | None = None) -> RunMeasurements:
+def run_measurements(
+    run: Run, now: datetime | None = None, buffer_km: float | None = None
+) -> RunMeasurements:
+    buffer_km = station_buffer_km(buffer_km)
     start, end = run_window(run, now)
-    stations = nearby_stations(run)
+    stations = nearby_stations(run, buffer_km)
     by_station: dict[int, list[SisaireMeasurement]] = defaultdict(list)
     queryset = SisaireMeasurement.objects.filter(
         station__in=[item.station for item in stations],
@@ -356,7 +373,8 @@ def run_measurements(run: Run, now: datetime | None = None) -> RunMeasurements:
     ).order_by("station_id", "pollutant", "start_time")
     for measurement in queryset:
         by_station[measurement.station_id].append(measurement)
-    return RunMeasurements(start, end, stations, dict(by_station), measurement_status(run, now))
+    status = measurement_status(run, now, buffer_km)
+    return RunMeasurements(start, end, stations, dict(by_station), status, buffer_km)
 
 
 def measurements_payload(data: RunMeasurements) -> dict[str, Any]:
@@ -399,7 +417,7 @@ def measurements_payload(data: RunMeasurements) -> dict[str, Any]:
         metadata={
             "window_start": geojson.utc_iso(data.window_start),
             "window_end": geojson.utc_iso(data.window_end),
-            "buffer_km": settings.SISAIRE_STATION_BUFFER_KM,
+            "buffer_km": data.buffer_km,
             "status": data.status.state,
             "missing_days": data.status.missing_days,
             "error": data.status.error,

@@ -8,6 +8,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.core.buffers import buffer_from_request
 from apps.exports.services import (
     CONTENT_TYPES,
     EXPORT_FORMATS,
@@ -21,6 +22,14 @@ from apps.hysplit.models import Run
 from apps.sisaire.measurements.services import request_run_measurements
 
 
+def _radii(request: Request) -> dict[str, float | None]:
+    """Radios elegidos en la interfaz (?stations_km= y ?hotspots_km=); None: por defecto."""
+    return {
+        "stations_km": buffer_from_request(request, "stations_km"),
+        "hotspots_km": buffer_from_request(request, "hotspots_km"),
+    }
+
+
 class RunExportView(APIView):
     """Descarga de una corrida completada en Shapefile (zip), KMZ o GeoJSON."""
 
@@ -30,10 +39,11 @@ class RunExportView(APIView):
         run = get_object_or_404(Run, pk=pk)
         if run.status != Run.Status.COMPLETED:
             return Response({"detail": "La corrida aún no tiene resultados."}, status=409)
+        radii = _radii(request)
         # Si faltan mediciones, se encolan; el archivo incluye las disponibles y lo indica.
-        request_run_measurements(run)
+        request_run_measurements(run, radii["stations_km"])
         try:
-            export = get_or_create_export(run, fmt)
+            export = get_or_create_export(run, fmt, **radii)
         except ExportError as exc:
             return Response({"detail": f"No fue posible generar el archivo. {exc}"}, status=500)
         return FileResponse(
@@ -82,10 +92,11 @@ class CombinedExportView(APIView):
                 {"detail": f"Corridas aún sin resultados: {', '.join(map(str, pending))}."},
                 status=409,
             )
+        radii = _radii(request)
         for run in runs:
-            request_run_measurements(run)
+            request_run_measurements(run, radii["stations_km"])
         try:
-            content = generate_combined_export(runs, fmt)
+            content = generate_combined_export(runs, fmt, **radii)
         except ExportError as exc:
             return Response({"detail": f"No fue posible generar el archivo. {exc}"}, status=500)
         filename = combined_export_filename(runs, fmt, timezone.now())

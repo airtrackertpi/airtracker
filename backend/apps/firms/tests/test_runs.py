@@ -180,6 +180,35 @@ def test_run_hotspots_endpoint_returns_the_same_detections_as_the_export(
     assert 0 < feature["properties"]["distance_km"] < 25
 
 
+def test_run_hotspots_endpoint_uses_the_requested_radius(client, completed_run, monkeypatch):
+    from apps.firms import runs as firms_runs
+
+    origin = completed_run.trajectories.first().points.order_by("sequence").first()
+    # Unos 5,5 km al occidente del origen (la retrotrayectoria viene del oriente).
+    near = record(
+        "VIIRS_SNPP_NRT",
+        origin.location.y,
+        origin.location.x - 0.05,
+        datetime(2025, 2, 10, 6, 30, tzinfo=UTC),
+    )
+    monkeypatch.setattr(firms_runs, "get_firms_client", lambda: StubFirmsClient([near]))
+    url = f"/api/runs/{completed_run.pk}/hotspots/"
+
+    small = client.get(url, {"buffer_km": 2}).json()
+    large = client.get(url, {"buffer_km": 10}).json()
+
+    assert (small["metadata"]["buffer_km"], small["metadata"]["count"]) == (2, 0)
+    assert (large["metadata"]["buffer_km"], large["metadata"]["count"]) == (10, 1)
+
+
+@pytest.mark.parametrize("value", ["abc", "0", "-5", "1000", "nan"])
+def test_run_hotspots_endpoint_rejects_invalid_radius(client, completed_run, value):
+    response = client.get(f"/api/runs/{completed_run.pk}/hotspots/", {"buffer_km": value})
+
+    assert response.status_code == 400
+    assert "buffer_km" in response.json()
+
+
 def test_run_hotspots_endpoint_requires_a_completed_run(client, mock_mode, enqueued, db):
     pending = request_run(make_params(heights_m=[700])).run
 

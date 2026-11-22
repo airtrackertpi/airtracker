@@ -8,18 +8,28 @@ const POLL_MS = 5000
 
 interface RunStationsState {
   runId: number | null
+  bufferKm: number | null
   data: RunStationCollection | null
   error: string | null
 }
 
+export interface RunStationsResult {
+  data: RunStationCollection | null
+  error: string | null
+  /** Hay datos de la corrida, pero de otro radio: se está consultando el nuevo. */
+  refreshing: boolean
+}
+
 /**
- * Estaciones SISAIRE cercanas a una corrida completada, con sus mediciones.
- * La primera consulta pide al backend descargar lo que falte; mientras está
- * en curso ("loading") se vuelve a consultar.
+ * Estaciones SISAIRE a menos de bufferKm de una corrida completada, con sus
+ * mediciones. La primera consulta pide al backend descargar lo que falte; mientras
+ * está en curso ("loading") se vuelve a consultar. Al cambiar el radio se conservan
+ * los datos anteriores hasta que llegan los nuevos.
  */
-export function useRunStations(runId: number | null): Omit<RunStationsState, 'runId'> {
+export function useRunStations(runId: number | null, bufferKm: number | null): RunStationsResult {
   const [state, setState] = useState<RunStationsState>({
     runId: null,
+    bufferKm: null,
     data: null,
     error: null,
   })
@@ -32,8 +42,8 @@ export function useRunStations(runId: number | null): Omit<RunStationsState, 'ru
 
     async function tick() {
       try {
-        const data = await api.runStations(id, controller.signal)
-        setState({ runId: id, data, error: null })
+        const data = await api.runStations(id, bufferKm, controller.signal)
+        setState({ runId: id, bufferKm, data, error: null })
         if (data.metadata.status === 'loading' || data.metadata.status === 'pending') {
           timer = window.setTimeout(tick, POLL_MS)
         }
@@ -41,6 +51,7 @@ export function useRunStations(runId: number | null): Omit<RunStationsState, 'ru
         if (isAbortError(error)) return
         setState((s) => ({
           runId: id,
+          bufferKm,
           data: s.runId === id ? s.data : null,
           error: errorMessage(error),
         }))
@@ -52,9 +63,8 @@ export function useRunStations(runId: number | null): Omit<RunStationsState, 'ru
       controller.abort()
       window.clearTimeout(timer)
     }
-  }, [runId])
+  }, [runId, bufferKm])
 
-  return state.runId === runId
-    ? { data: state.data, error: state.error }
-    : { data: null, error: null }
+  if (state.runId !== runId) return { data: null, error: null, refreshing: false }
+  return { data: state.data, error: state.error, refreshing: state.bufferKm !== bufferKm }
 }

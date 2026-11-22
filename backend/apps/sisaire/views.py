@@ -6,6 +6,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core import geojson
+from apps.core.buffers import buffer_from_request
 from apps.core.geo import BBox
 from apps.hysplit.models import Run
 from apps.sisaire.measurements.services import (
@@ -70,7 +71,8 @@ class StationListView(APIView):
 class RunStationsView(APIView):
     """Estaciones cercanas a una corrida con sus mediciones horarias del periodo.
 
-    Si faltan mediciones, encola su descarga y responde con lo disponible y el
+    ?buffer_km= fija el radio (por defecto SISAIRE_STATION_BUFFER_KM). Si faltan
+    mediciones, encola su descarga y responde con lo disponible y el
     estado ("loading"); el cliente vuelve a consultar hasta "complete" o "error".
     """
 
@@ -78,5 +80,6 @@ class RunStationsView(APIView):
         run = get_object_or_404(Run, pk=pk)
         if run.status != Run.Status.COMPLETED:
             return Response({"detail": "La corrida aún no tiene resultados."}, status=409)
-        request_run_measurements(run)
-        return Response(measurements_payload(run_measurements(run)))
+        buffer_km = buffer_from_request(request)
+        request_run_measurements(run, buffer_km)
+        return Response(measurements_payload(run_measurements(run, buffer_km=buffer_km)))

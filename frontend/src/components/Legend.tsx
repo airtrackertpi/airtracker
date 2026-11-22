@@ -13,20 +13,27 @@ function LineSwatch({ color, dash }: { color: string; dash?: string }) {
 interface LegendProps {
   heights: number[]
   forecast?: boolean
-  /** Hay una corrida abierta con su capa de focos cercanos. */
+  /** Hay una corrida abierta con su capa de puntos de calor cercanos. */
   runHotspots?: boolean
+  /** Hay una corrida abierta con su capa de estaciones cercanas. */
+  runStations?: boolean
 }
 
-export function Legend({ heights, forecast = false, runHotspots = false }: LegendProps) {
+export function Legend({
+  heights,
+  forecast = false,
+  runHotspots = false,
+  runStations = false,
+}: LegendProps) {
   return (
     <div className="map-legend" aria-label="Leyenda del mapa">
       <div className="legend-item">
-        <span className="legend-symbol legend-hotspot" /> Foco de calor (FIRMS, filtro del mapa)
+        <span className="legend-symbol legend-hotspot" /> Punto de calor (FIRMS, filtro del mapa)
       </div>
       {runHotspots && (
         <div className="legend-item" title={HELP.runHotspots}>
-          <span className="legend-symbol legend-hotspot legend-hotspot-run" /> Foco cercano a la
-          corrida (en sus horas)
+          <span className="legend-symbol legend-hotspot legend-hotspot-run" /> Punto de calor
+          cercano a la corrida (en sus horas)
         </div>
       )}
       <div className="legend-item">
@@ -41,6 +48,14 @@ export function Legend({ heights, forecast = false, runHotspots = false }: Legen
         </span>
         Estación indicativa (SISAIRE)
       </div>
+      {runStations && (
+        <div className="legend-item" title={HELP.nearbyStations}>
+          <span className="legend-symbol station-icon station-run station-fixed">
+            <span className="station-diamond" />
+          </span>
+          Estación cercana a la corrida (dentro del radio)
+        </div>
+      )}
       <div className="legend-item">
         <span className="legend-symbol origin-icon" /> Origen seleccionado
       </div>

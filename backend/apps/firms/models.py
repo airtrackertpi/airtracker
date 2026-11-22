@@ -2,7 +2,7 @@ from django.contrib.gis.db import models
 
 
 class FireHotspot(models.Model):
-    """Detección de foco de calor obtenida de FIRMS (NASA)."""
+    """Detección de punto de calor obtenida de FIRMS (NASA)."""
 
     source = models.CharField("fuente", max_length=30)
     acquired_at = models.DateTimeField("adquisición (UTC)")
@@ -21,8 +21,8 @@ class FireHotspot(models.Model):
     fetched_at = models.DateTimeField("consultado", auto_now=True)
 
     class Meta:
-        verbose_name = "foco de calor"
-        verbose_name_plural = "focos de calor"
+        verbose_name = "punto de calor"
+        verbose_name_plural = "puntos de calor"
         ordering = ["-acquired_at"]
         indexes = [models.Index(fields=["acquired_at", "source"])]
         constraints = [

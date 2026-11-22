@@ -22,6 +22,8 @@ interface RunHistoryProps {
   onQueryChange: (query: RunHistoryQuery) => void
   /** Pide las siguientes corridas (se suman a las ya mostradas). */
   onLoadMore: () => void
+  /** Radios elegidos para las exportaciones (hotspots_km y stations_km), sin el "?". */
+  exportQuery: string
 }
 
 /** Corridas elegidas para exportar juntas, con los enlaces de descarga. */
@@ -29,10 +31,12 @@ function CombinedExport({
   ids,
   max,
   onClear,
+  exportQuery,
 }: {
   ids: number[]
   max: number
   onClear: () => void
+  exportQuery: string
 }) {
   if (ids.length === 0) {
     return (
@@ -41,7 +45,7 @@ function CombinedExport({
       </p>
     )
   }
-  const query = ids.join(',')
+  const query = `ids=${ids.join(',')}${exportQuery ? `&${exportQuery}` : ''}`
   return (
     <div className="combined-export" aria-live="polite">
       <p className="hint">
@@ -53,7 +57,7 @@ function CombinedExport({
       </p>
       {ids.length >= 2 ? (
         <div className="combined-export-links">
-          <ExportFormatLinks href={(format) => `/api/runs/export/${format}/?ids=${query}`} />
+          <ExportFormatLinks href={(format) => `/api/runs/export/${format}/?${query}`} />
         </div>
       ) : (
         <p className="hint">Elija al menos una corrida más para exportarlas juntas.</p>
@@ -117,7 +121,7 @@ function HistoryFilters({
           >
             <option value="">Todas</option>
             <option value="backward">Retrotrayectoria</option>
-            <option value="forward">Hacia adelante</option>
+            <option value="forward">Trayectoria</option>
           </select>
         </label>
         <label>
@@ -152,6 +156,7 @@ export function RunHistory({
   query,
   onQueryChange,
   onLoadMore,
+  exportQuery,
 }: RunHistoryProps) {
   const [checked, setChecked] = useState<number[]>([])
   const filtered = isQueryActive(query)
@@ -207,7 +212,7 @@ export function RunHistory({
               />
               <span className="run-summary">
                 <span>
-                  #{run.id} · {run.direction === 'backward' ? 'Retro' : 'Adelante'} ·{' '}
+                  #{run.id} · {run.direction === 'backward' ? 'Retrotrayectoria' : 'Trayectoria'} ·{' '}
                   {run.dataset} · {formatUtc(run.start_time)}
                 </span>
                 <small>
@@ -230,7 +235,12 @@ export function RunHistory({
             </li>
           )}
         </ul>
-        <CombinedExport ids={chosen} max={maxExportRuns} onClear={() => setChecked([])} />
+        <CombinedExport
+          ids={chosen}
+          max={maxExportRuns}
+          onClear={() => setChecked([])}
+          exportQuery={exportQuery}
+        />
       </>
     )
   }

@@ -117,7 +117,7 @@ export function RunForm({ config, origin, originLabel, onSubmitted }: RunFormPro
             checked={direction === 'forward'}
             onChange={() => setDirection('forward')}
           />
-          Hacia adelante (forward)
+          Trayectoria (forward)
         </label>
       </fieldset>
 

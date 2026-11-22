@@ -12,12 +12,14 @@ import {
 import type {
   HotspotCollection,
   RunHotspotCollection,
+  RunStationCollection,
   StationCollection,
   TrajectoryCollection,
 } from '../api/types'
 import { INITIAL_CENTER, INITIAL_ZOOM, OVERLAYS, TILE_ATTRIBUTION, TILE_URL } from '../config'
 import { HotspotLayer } from '../layers/HotspotLayer'
 import { OriginMarker } from '../layers/OriginMarker'
+import { RunStationLayer } from '../layers/RunStationLayer'
 import { StationLayer } from '../layers/StationLayer'
 import { TrajectoryLayer } from '../layers/TrajectoryLayer'
 import { clampBounds, type Bounds, type LatLng } from '../utils/geo'
@@ -110,9 +112,13 @@ function FitToTrajectory({ data, trigger }: { data: TrajectoryCollection; trigge
 interface MapViewProps extends MapEventsProps {
   origin: LatLng | null
   hotspots: Versioned<HotspotCollection> | null
-  /** Focos cercanos a la corrida abierta, en sus horas (los mismos de la exportación). */
+  /** Puntos de calor cercanos a la corrida abierta, en sus horas (los de la exportación). */
   runHotspots: RunHotspotCollection | null
   stations: Versioned<StationCollection> | null
+  /** Estaciones a menos del radio elegido de la corrida abierta (las de la tabla). */
+  runStations: RunStationCollection | null
+  selectedStation: string | null
+  onSelectStation: (code: string) => void
   trajectories: Versioned<TrajectoryCollection> | null
   trajectoryHeights: number[]
   selectedNode: NodeRef | null
@@ -132,6 +138,9 @@ export function MapView({
   hotspots,
   runHotspots,
   stations,
+  runStations,
+  selectedStation,
+  onSelectStation,
   trajectories,
   trajectoryHeights,
   selectedNode,
@@ -161,7 +170,7 @@ export function MapView({
             {runHotspots && (
               <HotspotLayer
                 data={runHotspots}
-                version={`run-${runHotspots.metadata.run_id}`}
+                version={`run-${runHotspots.metadata.run_id}-${runHotspots.metadata.buffer_km}`}
                 variant="run"
               />
             )}
@@ -170,6 +179,17 @@ export function MapView({
         <LayersControl.Overlay checked name={OVERLAYS.stations}>
           <LayerGroup>
             {stations && <StationLayer data={stations.data} version={stations.version} />}
+          </LayerGroup>
+        </LayersControl.Overlay>
+        <LayersControl.Overlay checked name={OVERLAYS.runStations}>
+          <LayerGroup>
+            {runStations && (
+              <RunStationLayer
+                data={runStations}
+                selectedCode={selectedStation}
+                onSelect={onSelectStation}
+              />
+            )}
           </LayerGroup>
         </LayersControl.Overlay>
         <LayersControl.Overlay checked name={OVERLAYS.trajectories}>

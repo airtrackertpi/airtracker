@@ -8,10 +8,12 @@ determinista: los mismos parámetros producen siempre la misma trayectoria.
 
 import math
 import random
-from datetime import timedelta
+from dataclasses import replace
+from datetime import datetime, timedelta
 
-from apps.hysplit.params import TrajectoryParams
-from apps.hysplit.tdump import TdumpPoint, TdumpTrajectory, format_tdump
+from apps.hysplit.meteorology import GDAS1_WEEK_START_DAYS
+from apps.hysplit.params import ARCHIVE_DATASETS, TrajectoryParams
+from apps.hysplit.tdump import MetGrid, TdumpPoint, TdumpTrajectory, format_tdump
 
 METERS_PER_DEGREE = 111_320.0
 # Nombre de movimiento vertical que escribe HYSPLIT para la opción "actual".
@@ -67,15 +69,39 @@ def _trajectory(params: TrajectoryParams, height_m: int, level: int, rng: random
     )
 
 
+def _week_start(moment: datetime) -> datetime:
+    """Inicio del archivo semanal GDAS1 que contiene el instante."""
+    day = GDAS1_WEEK_START_DAYS[min((moment.day - 1) // 7, len(GDAS1_WEEK_START_DAYS) - 1)]
+    return moment.replace(day=day, hour=0, minute=0, second=0, microsecond=0)
+
+
+def _assign_grids(
+    params: TrajectoryParams, trajectories: list[TdumpTrajectory]
+) -> tuple[list[MetGrid], list[TdumpTrajectory]]:
+    """Archivos que declararía HYSPLIT: semanales en GDAS1, uno solo en pronóstico."""
+    if params.dataset not in ARCHIVE_DATASETS:
+        return [MetGrid(params.dataset, params.period[0])], trajectories
+    starts = sorted({_week_start(p.timestamp) for t in trajectories for p in t.points})
+    index = {start: number for number, start in enumerate(starts, start=1)}
+    assigned = [
+        replace(
+            trajectory,
+            points=[replace(p, grid=index[_week_start(p.timestamp)]) for p in trajectory.points],
+        )
+        for trajectory in trajectories
+    ]
+    return [MetGrid(params.dataset, start) for start in starts], assigned
+
+
 def synthetic_tdump(params: TrajectoryParams) -> str:
     rng = random.Random(int(params.cache_key()[:16], 16))
     trajectories = [
         _trajectory(params, height, level, rng)
         for level, height in enumerate(params.heights_m, start=1)
     ]
+    grids, trajectories = _assign_grids(params, trajectories)
     return format_tdump(
-        model=params.dataset,
-        met_start=params.period[0],
+        grids=grids,
         direction=params.direction,
         vertical_motion=VERTICAL_MOTION_LABELS.get(params.vertical_motion, "OMEGA"),
         trajectories=trajectories,

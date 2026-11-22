@@ -19,7 +19,8 @@ function hotspotPopup(
   longitude: number,
 ): HTMLElement {
   const nearRun = p.distance_km !== undefined
-  return popupContent(nearRun ? 'Foco cercano a la corrida (FIRMS)' : 'Foco de calor (FIRMS)', [
+  const title = nearRun ? 'Punto de calor cercano a la corrida (FIRMS)' : 'Punto de calor (FIRMS)'
+  return popupContent(title, [
     ['Detección', formatUtc(p.acquired_at)],
     ['', formatColombia(p.acquired_at)],
     ['Fuente', FIRMS_SOURCE_LABELS[p.source] ?? p.source],
@@ -35,7 +36,7 @@ function hotspotPopup(
   ])
 }
 
-/** Estilo del foco: los cercanos a la corrida, más grandes y con borde oscuro. */
+/** Estilo del punto de calor: los cercanos a la corrida, más grandes y con borde oscuro. */
 const STYLES = {
   map: { radius: 4, color: '#7f2704', weight: 0.6 },
   run: { radius: 6, color: '#1b1b1b', weight: 2 },
@@ -45,7 +46,7 @@ interface HotspotLayerProps {
   data: HotspotCollection | RunHotspotCollection
   /** Cambia con cada consulta: GeoJSON de react-leaflet no se actualiza solo. */
   version: number | string
-  /** map: focos del área y las fechas del filtro; run: focos cercanos a la corrida. */
+  /** map: puntos de calor del área y las fechas del filtro; run: cercanos a la corrida. */
   variant?: keyof typeof STYLES
 }
 
@@ -55,13 +56,13 @@ export function HotspotLayer({ data, version, variant = 'map' }: HotspotLayerPro
     <GeoJSON
       key={version}
       data={data}
-      attribution="Focos de calor: NASA FIRMS"
+      attribution="Puntos de calor: NASA FIRMS"
       pointToLayer={(_feature, latlng) =>
         L.circleMarker(latlng, {
           ...style,
           fillColor: '#f76707',
           fillOpacity: 0.85,
-          // Un clic sobre el foco abre su ventana sin cambiar el origen.
+          // Un clic sobre el punto de calor abre su ventana sin cambiar el origen.
           bubblingMouseEvents: false,
         })
       }

@@ -43,7 +43,10 @@ interface AttributePanelProps {
   /** Botones de exportación (se muestran en la barra del panel). */
   actions?: ReactNode
   /** Estaciones SISAIRE cercanas a la corrida, con sus mediciones. */
-  stations: { data: RunStationCollection | null; error: string | null }
+  stations: { data: RunStationCollection | null; error: string | null; refreshing: boolean }
+  /** Estación cuyos valores se muestran (elegida aquí o en el mapa). */
+  selectedStation: string | null
+  onSelectStation: (code: string | null) => void
   /** Nodo elegido en el mapa, el perfil vertical o la tabla de puntos. */
   selectedNode: NodeRef | null
   onSelectNode: (node: NodeRef) => void
@@ -147,6 +150,7 @@ function km(value: number): string {
 
 function InputAttributes({ run, trajectories }: { run: Run; trajectories: TrajectoryCollection }) {
   const origin = trajectories.metadata.summary.origin_municipality
+  const metFiles = trajectories.metadata.summary.meteorology_files
   return (
     <table className="attr-table">
       <tbody>
@@ -175,6 +179,27 @@ function InputAttributes({ run, trajectories }: { run: Run; trajectories: Trajec
             </>
           )}
         </Row>
+        <tr>
+          <th scope="row">
+            Archivo meteorológico{' '}
+            <InfoTip label="archivo meteorológico">{HELP.meteorologyFile}</InfoTip>
+          </th>
+          <td>
+            {metFiles.length === 0
+              ? 'No informado en la salida de HYSPLIT'
+              : metFiles.map((file) => (
+                  <span key={`${file.model}-${file.start}`} className="met-file">
+                    <code>{file.label}</code>
+                    {metFiles.length > 1 && (
+                      <small>
+                        {' '}
+                        · {file.nodes.toLocaleString('es-CO')} nodos
+                      </small>
+                    )}
+                  </span>
+                ))}
+          </td>
+        </tr>
         <Row label="Periodo simulado">
           {formatUtc(run.period_start)} a {formatUtc(run.period_end)}
         </Row>
@@ -435,6 +460,8 @@ export function AttributePanel({
   onToggle,
   actions,
   stations,
+  selectedStation,
+  onSelectStation,
   selectedNode,
   onSelectNode,
   filter,
@@ -482,6 +509,16 @@ export function AttributePanel({
                   {FORECAST_NOTICE}
                 </p>
               )}
+              <h3>
+                Perfil vertical <InfoTip label="perfil vertical">{HELP.profile}</InfoTip>
+              </h3>
+              <Profile
+                nodes={nodes}
+                heights={heights}
+                selectedNode={selectedNode}
+                onSelectNode={onSelectNode}
+                filter={filter}
+              />
               <div className="attr-columns">
                 <div>
                   <h3>Atributos de entrada</h3>
@@ -506,16 +543,6 @@ export function AttributePanel({
                 onChange={onFilterChange}
               />
               <h3>
-                Perfil vertical <InfoTip label="perfil vertical">{HELP.profile}</InfoTip>
-              </h3>
-              <Profile
-                nodes={nodes}
-                heights={heights}
-                selectedNode={selectedNode}
-                onSelectNode={onSelectNode}
-                filter={filter}
-              />
-              <h3>
                 Puntos de la trayectoria{' '}
                 <InfoTip label="puntos de la trayectoria">{HELP.points}</InfoTip>
               </h3>
@@ -535,6 +562,9 @@ export function AttributePanel({
                 key={`stations-${run.id}`}
                 data={stations.data}
                 error={stations.error}
+                refreshing={stations.refreshing}
+                selectedCode={selectedStation}
+                onSelect={onSelectStation}
               />
             </>
           ) : (

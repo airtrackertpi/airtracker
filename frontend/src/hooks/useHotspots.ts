@@ -48,14 +48,14 @@ function blockedReason(
   const area = areaDeg2(bounds)
   if (area > config.firms.max_area_deg2) {
     return (
-      `Acerque el mapa para ver focos de calor: el área visible (${Math.round(area)} grados²) ` +
+      `Acerque el mapa para ver puntos de calor: el área visible (${Math.round(area)} grados²) ` +
       `supera el máximo de ${config.firms.max_area_deg2} grados².`
     )
   }
   return null
 }
 
-/** Focos de calor del área visible del mapa, consultados al moverlo o cambiar filtros. */
+/** Puntos de calor del área visible del mapa, consultados al moverlo o cambiar filtros. */
 export function useHotspots(
   bounds: Bounds | null,
   filters: HotspotFilters,

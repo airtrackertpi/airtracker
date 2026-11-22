@@ -1,6 +1,6 @@
 # Air Tracker
 
-Geovisor web que reúne en un mismo mapa las **trayectorias y retrotrayectorias del modelo HYSPLIT** (NOAA), los **focos de calor de FIRMS** (NASA) y las **estaciones de calidad del aire de SISAIRE** (IDEAM). También identifica los departamentos y municipios del DANE que atraviesa cada trayectoria y exporta los resultados a formatos SIG.
+Geovisor web que reúne en un mismo mapa las **trayectorias y retrotrayectorias del modelo HYSPLIT** (NOAA), los **puntos de calor de FIRMS** (NASA) y las **estaciones de calidad del aire de SISAIRE** (IDEAM). También identifica los departamentos y municipios del DANE que atraviesa cada trayectoria y exporta los resultados a formatos SIG.
 
 Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Taller de Proyectos Interdisciplinarios (TPI) de la Universidad Nacional de Colombia, equipo 77. Está dirigido a personal técnico con conocimiento en calidad del aire.
 
@@ -24,7 +24,7 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
 ## Qué hace
 
 - **Origen de la trayectoria de tres formas:** clic en el mapa, búsqueda de un municipio del DANE o coordenadas escritas.
-- **Corridas HYSPLIT** hacia adelante (forward) o hacia atrás (retrotrayectoria, backward):
+- **Corridas HYSPLIT**: trayectorias (forward) y retrotrayectorias (backward):
   - hasta 3 alturas iniciales, entre 1 y 120 horas;
   - datasets GDAS1 (archivo histórico), GFS y GFS 0,25° (pronóstico).
 - **Estado de cada solicitud** en tiempo real: en cola, calculando, completada o error.
@@ -35,7 +35,7 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
   - parámetros de entrada;
   - por altura: distancia recorrida, altitudes, punto final, y departamentos y municipios atravesados;
   - todos los nodos de la trayectoria.
-- **Capas independientes:** focos de calor FIRMS del área visible y del rango de fechas elegido, y estaciones SISAIRE.
+- **Capas independientes:** puntos de calor FIRMS del área visible y del rango de fechas elegido, y estaciones SISAIRE.
 - **Exportación** a Shapefile, KMZ (Google Earth) y GeoJSON, en WGS 84 y con diccionario de campos.
 - **Histórico** para reabrir corridas anteriores, e **indicador de la cuota** diaria de NOAA.
 - **Auditoría** de cada llamada a servicios externos.
@@ -48,12 +48,12 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
 | Flechas de dirección, perfil vertical ligado al mapa y marca de pronóstico (GFS) | Funcional |
 | Coordenadas en grados, minutos y segundos; filtros por trayectoria, departamento y horas | Funcional |
 | Exportación de varias corridas en un archivo, con nombre legible y municipio por nodo | Funcional |
-| Focos de calor FIRMS | **Datos reales** (requiere una clave gratuita, `FIRMS_MAP_KEY`) |
+| Puntos de calor FIRMS | **Datos reales** (requiere una clave gratuita, `FIRMS_MAP_KEY`) |
 | Límites DANE (MGN 2021): búsqueda de municipios y divisiones atravesadas | Funcional (requiere descargar y cargar el shapefile; paso 3 de la instalación) |
 | Corridas HYSPLIT, caché, estados y cuota | Funcional con la **READY Web API real** (`HYSPLIT_MODE=live`, key del proyecto en `.env`) o con el **cliente simulado** (`HYSPLIT_MODE=mock`) para pruebas sin consumir cuota. |
 | Estaciones SISAIRE | **Datos reales** de la capa pública de estaciones del IDEAM (`SISAIRE_MODE=arcgis`), actualizados una vez al día. |
 | Mediciones SISAIRE de las estaciones cercanas a cada corrida | **Datos reales**: datos.gov.co para los años cerrados y portal SISAIRE para el año en curso. Se muestran en el panel inferior y se incluyen en las exportaciones. |
-| Exportación a Shapefile, KMZ y GeoJSON | Funcional: trayectorias, nodos, estaciones SISAIRE con sus mediciones y focos FIRMS cercanos |
+| Exportación a Shapefile, KMZ y GeoJSON | Funcional: trayectorias, nodos, estaciones SISAIRE con sus mediciones y puntos de calor FIRMS cercanos |
 | Exportación a .tif | Pendiente: requiere corridas de dispersión |
 
 **En modo simulado (`HYSPLIT_MODE=mock`), las trayectorias no tienen valor meteorológico.** Las genera Air Tracker para probar el sistema de punta a punta. La interfaz, la base de datos y los archivos exportados las marcan siempre como *simuladas*.
@@ -87,7 +87,7 @@ Copy-Item .env.example .env      # en Linux o macOS: cp .env.example .env
 
 Abra `.env` con un editor y ajuste:
 
-1. **`FIRMS_MAP_KEY`:** su clave gratuita de FIRMS. Se solicita en <https://firms.modaps.eosdis.nasa.gov/api/map_key/> con un correo electrónico y llega en minutos. Sin ella, la capa de focos de calor muestra un aviso y el resto funciona.
+1. **`FIRMS_MAP_KEY`:** su clave gratuita de FIRMS. Se solicita en <https://firms.modaps.eosdis.nasa.gov/api/map_key/> con un correo electrónico y llega en minutos. Sin ella, la capa de puntos de calor muestra un aviso y el resto funciona.
 2. **`POSTGRES_PASSWORD`** y **`DJANGO_SECRET_KEY`:** cámbielas por valores propios. En un equipo de desarrollo los de ejemplo sirven, pero nunca en un servidor.
 
 Las demás variables tienen valores por defecto adecuados para desarrollo y están explicadas en el mismo archivo. **`.env` contiene claves: no lo suba al repositorio** (ya está excluido en `.gitignore`).
@@ -172,18 +172,20 @@ La [guía de Docker](docs/guia-docker.md) explica estos y otros comandos, y cuá
    - En el mapa, una línea por altura: roja, azul y verde, como en los gráficos de HYSPLIT.
    - Al hacer clic en un nodo, se ven su fecha, hora, altitud y presión.
    - Abajo se abre la **tabla de atributos**, con la entrada, la salida por altura y todos los puntos. Su altura se cambia arrastrando el borde superior.
-5. **Focos de calor.** Sin corrida abierta se ven los de hoy y ayer en el área visible. Al abrir una corrida, la capa pasa sola a las fechas de la corrida (con las fuentes SP o NRT que correspondan), y los focos a menos de 25 km de la trayectoria se resaltan con borde oscuro.
+5. **Puntos de calor.** Sin corrida abierta se ven los de hoy y ayer en el área visible. Al abrir una corrida, la capa pasa sola a las fechas de la corrida (con las fuentes SP o NRT que correspondan), y los puntos de calor a menos del radio elegido de la trayectoria se resaltan con borde oscuro.
+   - **Radio de búsqueda:** en el panel de estado de la corrida se ajusta, por separado, la distancia a la trayectoria de los puntos de calor y de las estaciones SISAIRE (25 km por defecto, hasta `RUN_BUFFER_MAX_KM`). El mapa, el resumen, la tabla de estaciones y las exportaciones se actualizan con el radio elegido.
+   - Las estaciones dentro del radio se resaltan en el mapa con borde oscuro; su ventana trae la distancia, el número de mediciones y el botón **Ver valores en la tabla**.
 6. **Exportar.** Use los botones **Shapefile, KMZ y GeoJSON** en la barra de la tabla de atributos.
 7. **Histórico.** Las corridas guardadas se reabren con **Abrir** y se filtran por fecha de inicio, dirección y municipio de origen; **Cargar más** trae las anteriores. **Cerrar corrida**, en el panel de estado, deja la vista como al entrar. El indicador de cuota muestra las llamadas a NOAA del día.
 
-El control de capas (esquina superior derecha del mapa) activa o desactiva focos, estaciones y trayectorias.
+El control de capas (esquina superior derecha del mapa) activa o desactiva puntos de calor, estaciones y trayectorias.
 
 ## Arquitectura
 
 ```text
 Navegador ──► Nginx ──┬──► frontend (React + Leaflet, TypeScript, Vite)
                       └──► backend (Django + DRF + GeoDjango, Gunicorn)
-                                │       ├──► PostgreSQL + PostGIS (corridas, focos, estaciones, límites DANE)
+                                │       ├──► PostgreSQL + PostGIS (corridas, puntos de calor, estaciones, límites DANE)
                                 │       ├──► Redis (caché)
                                 │       ├──► FIRMS (NASA)
                                 │       └──► Capa de estaciones SISAIRE (ArcGIS del IDEAM)
@@ -223,14 +225,14 @@ airtracker/
 │       ├── core/            Salud, configuración, auditoría (ApiLog), utilidades GeoJSON
 │       ├── hysplit/         Corridas: parámetros y caché, clientes (simulado y real), lectura
 │       │                    del tdump, cuota, resumen de salida, tareas y endpoints
-│       ├── firms/           Cliente FIRMS, almacenamiento y endpoint de focos de calor
+│       ├── firms/           Cliente FIRMS, almacenamiento y endpoint de puntos de calor
 │       ├── sisaire/         Proveedores de estaciones, sincronización y endpoint
 │       ├── boundaries/      Límites DANE: carga del MGN y búsqueda de municipios
 │       └── exports/         Exportación a Shapefile, KMZ y GeoJSON
 └── frontend/src/            React + TypeScript
     ├── api/                 Cliente HTTP y tipos de la API
     ├── components/          Paneles, formularios, mapa, tabla de atributos
-    ├── layers/              Capas de Leaflet (focos, estaciones, trayectorias)
+    ├── layers/              Capas de Leaflet (puntos de calor, estaciones, trayectorias)
     ├── hooks/               Carga de datos y seguimiento de corridas
     └── help.ts              Textos de los íconos de ayuda "?"
 ```
@@ -241,16 +243,18 @@ airtracker/
 | --- | --- |
 | `GET /api/health/` | Estado de la base de datos y Redis, y modos activos. |
 | `GET /api/config/` | Opciones y límites para la interfaz (datasets, fuentes FIRMS, precisión de la caché, límites DANE cargados). |
-| `GET /api/hotspots/?bbox=O,S,E,N&start=AAAA-MM-DD&end=AAAA-MM-DD&sources=...` | Focos de calor FIRMS en GeoJSON. |
+| `GET /api/hotspots/?bbox=O,S,E,N&start=AAAA-MM-DD&end=AAAA-MM-DD&sources=...` | Puntos de calor FIRMS en GeoJSON. |
 | `GET /api/stations/[?bbox=O,S,E,N]` | Estaciones SISAIRE de la última carga válida, en GeoJSON. |
 | `GET /api/municipalities/?q=...` | Búsqueda de municipios del DANE (sin distinguir tildes); devuelve su centroide. |
 | `GET /api/municipalities/at/?lat=...&lon=...` | Municipio que contiene un punto. |
 | `POST /api/runs/` | Solicita una corrida. Responde 200 si viene de la caché y 202 si queda en cola o en curso. |
 | `GET /api/runs/` | Histórico de corridas (paginado). |
 | `GET /api/runs/{id}/` | Estado y parámetros de una corrida. |
-| `GET /api/runs/{id}/trajectories/` | Trayectorias y nodos en GeoJSON, con el resumen de salida en `metadata.summary`. Responde 409 si la corrida no ha terminado. |
-| `GET /api/runs/{id}/export/{shp\|kmz\|geojson}/` | Descarga de una corrida completada. |
-| `GET /api/runs/export/{shp\|kmz\|geojson}/?ids=3,6,8` | Varias corridas completadas en un solo archivo (hasta `EXPORT_MAX_RUNS`). |
+| `GET /api/runs/{id}/trajectories/` | Trayectorias y nodos en GeoJSON, con el resumen de salida (incluido el archivo meteorológico usado) en `metadata.summary`. Responde 409 si la corrida no ha terminado. |
+| `GET /api/runs/{id}/hotspots/[?buffer_km=25]` | Puntos de calor FIRMS cercanos a la corrida, en sus horas. |
+| `GET /api/runs/{id}/stations/[?buffer_km=25]` | Estaciones SISAIRE cercanas a la corrida con sus mediciones horarias. |
+| `GET /api/runs/{id}/export/{shp\|kmz\|geojson}/[?hotspots_km=25&stations_km=25]` | Descarga de una corrida completada, con los radios elegidos. |
+| `GET /api/runs/export/{shp\|kmz\|geojson}/?ids=3,6,8[&hotspots_km=…&stations_km=…]` | Varias corridas completadas en un solo archivo (hasta `EXPORT_MAX_RUNS`). |
 | `GET /api/hysplit/quota/` | Consumo del día de la cuota de NOAA. |
 
 Ejemplo de solicitud de corrida (fecha y hora en UTC):
@@ -270,14 +274,15 @@ Toda la configuración se hace con variables de entorno en `.env`. En [.env.exam
 
 | Variable | Por defecto | Uso |
 | --- | --- | --- |
-| `FIRMS_MAP_KEY` | vacío | Clave de FIRMS; sin ella no se muestran focos de calor. |
+| `FIRMS_MAP_KEY` | vacío | Clave de FIRMS; sin ella no se muestran puntos de calor. |
 | `HYSPLIT_MODE` | `mock` | `mock` (simulado) o `live` (READY Web API; requiere `HYSPLIT_API_KEY`). |
 | `HYSPLIT_COORD_DECIMALS` | `2` | Decimales de las coordenadas en la llave de caché (2 ≈ 1,1 km). |
 | `HYSPLIT_FORECAST_TTL_HOURS` | `6` | Vigencia en caché de las corridas con pronóstico (GFS). |
 | `HYSPLIT_DAILY_LIMIT` / `HYSPLIT_DAILY_RESERVE` | `250` / `30` | Cuota diaria de NOAA y llamadas reservadas para terminar corridas en curso. |
 | `HYSPLIT_RUNS_THROTTLE_RATE` | `30/hour` | Máximo de solicitudes de corridas por dirección IP. |
-| `SISAIRE_STATION_BUFFER_KM` | `25` | Distancia máxima de una estación a la trayectoria para incluir sus mediciones. |
-| `FIRMS_RUN_BUFFER_KM` | `25` | Distancia máxima de un foco de calor a la trayectoria para incluirlo en la exportación. |
+| `SISAIRE_STATION_BUFFER_KM` | `25` | Radio por defecto: distancia máxima de una estación a la trayectoria para incluir sus mediciones. |
+| `FIRMS_RUN_BUFFER_KM` | `25` | Radio por defecto: distancia máxima de un punto de calor a la trayectoria. |
+| `RUN_BUFFER_MAX_KM` | `100` | Radio máximo que el usuario puede elegir en la interfaz para ambos. |
 | `SISAIRE_POLLUTANTS` | `PM10,PM2.5,O3,NO2,SO2,CO` | Contaminantes cuyas mediciones se traen. |
 | `SISAIRE_MODE` | `arcgis` | `arcgis` (capa oficial de estaciones del IDEAM) o `fixture` (datos de ejemplo, sin conexión). |
 | `HTTP_PORT` | `8080` | Puerto donde se publica la aplicación. |
@@ -337,7 +342,7 @@ Si se cambia de modo, el siguiente arranque del backend carga la nueva fuente. P
 | `docker` no se reconoce en la terminal | Abra una terminal nueva o reinicie VS Code después de instalar Docker. |
 | `Cannot connect to the Docker daemon` | Abra Docker Desktop y espere a que el motor esté en ejecución. |
 | `port is already allocated` | Otro programa usa el 8080: cambie `HTTP_PORT` en `.env`. |
-| La capa de focos dice "FIRMS no está configurado" | Falta `FIRMS_MAP_KEY` en `.env`; luego `docker compose up -d --force-recreate`. |
+| La capa de puntos de calor dice "FIRMS no está configurado" | Falta `FIRMS_MAP_KEY` en `.env`; luego `docker compose up -d --force-recreate`. |
 | La pestaña Municipio dice que los límites no están cargados | Haga los pasos 3 y 5 de la instalación. |
 | `exec ... entrypoint.sh: no such file or directory` | Finales de línea de Windows: `git add --renormalize .` y `docker compose build`. |
 | El backend no arranca | Revise `docker compose logs backend`; suele ser un valor inválido en `.env`. |
@@ -357,7 +362,7 @@ Más casos en la [guía de Docker](docs/guia-docker.md#8-problemas-frecuentes).
 ## Fuentes de datos
 
 - **Trayectorias:** modelo HYSPLIT de NOAA Air Resources Laboratory, mediante la READY Web API. Las credenciales son institucionales del IDEAM.
-- **Focos de calor:** NASA FIRMS (Fire Information for Resource Management System), sensores VIIRS y MODIS.
+- **Puntos de calor:** NASA FIRMS (Fire Information for Resource Management System), sensores VIIRS y MODIS.
 - **Estaciones de calidad del aire:** SISAIRE, IDEAM.
 - **Límites administrativos:** DANE, Marco Geoestadístico Nacional 2021.
 - **Mapa base:** © colaboradores de OpenStreetMap.

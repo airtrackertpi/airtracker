@@ -25,9 +25,9 @@ def sync_stations_task() -> int | None:
 
 
 @shared_task(bind=True, max_retries=PORTAL_BUSY_MAX_RETRIES)
-def fetch_run_measurements_task(self, run_id: int) -> str:
-    """Descarga las mediciones de las estaciones cercanas a una corrida."""
-    outcome = measurements.run_fetch_task(run_id)
+def fetch_run_measurements_task(self, run_id: int, buffer_km: float | None = None) -> str:
+    """Descarga las mediciones de las estaciones a menos de buffer_km de una corrida."""
+    outcome = measurements.run_fetch_task(run_id, buffer_km)
     if outcome == "busy":
         # Otra descarga del portal está en curso: se espera en lugar de saturarlo.
         raise self.retry(countdown=PORTAL_BUSY_RETRY_SECONDS)

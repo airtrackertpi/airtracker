@@ -201,7 +201,7 @@ def test_request_enqueues_once_and_reports_loading(
         second = services.request_run_measurements(run)
 
     assert first.state == second.state == "loading"
-    delay.assert_called_once_with(run.pk)
+    delay.assert_called_once_with(run.pk, 25.0)
 
 
 def test_failed_download_is_reported_and_can_be_retried(run, stations, monkeypatch):
@@ -244,6 +244,28 @@ def test_api_returns_nearby_stations_with_hourly_series(client, measured_run):
     assert len(series["values"]) == 25
     assert series["values"][0] == ["2025-02-09T18:00:00Z", 10.0]
     assert series["unit"] == "µg/m³" and series["sources"] == ["open_data"]
+
+
+def test_api_uses_the_requested_radius(client, measured_run, django_capture_on_commit_callbacks):
+    # Estación a unos 11 km al norte del origen (fuera de 5 km, dentro de 25 km).
+    make_station("7001", 4.71, -74.0817)
+    url = f"/api/runs/{measured_run.pk}/stations/"
+
+    with (
+        mock.patch("apps.sisaire.tasks.fetch_run_measurements_task.delay") as delay,
+        django_capture_on_commit_callbacks(execute=True),
+    ):
+        small = client.get(url, {"buffer_km": 5}).json()
+        large = client.get(url, {"buffer_km": 25}).json()
+
+    assert small["metadata"]["buffer_km"] == 5
+    assert [f["properties"]["code"] for f in small["features"]] == ["8219"]
+    assert small["metadata"]["status"] == "complete"
+    assert large["metadata"]["buffer_km"] == 25
+    assert [f["properties"]["code"] for f in large["features"]] == ["8219", "7001"]
+    # La estación nueva no tiene mediciones: se encola su descarga con el radio pedido.
+    assert large["metadata"]["status"] == "loading"
+    delay.assert_called_once_with(measured_run.pk, 25.0)
 
 
 def test_api_rejects_runs_without_results(client, mock_mode, enqueued):

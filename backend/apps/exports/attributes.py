@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from apps.core import geojson
 from apps.firms.runs import RunHotspots, run_hotspots
+from apps.hysplit.meteorology import met_files_label, run_met_files
 from apps.hysplit.models import Run
 from apps.hysplit.params import METEOROLOGY_FORECAST, meteorology_kind
 from apps.hysplit.summary import node_divisions, run_summary
@@ -54,8 +55,13 @@ LINE_FIELDS = {
     "id_tray": ID_TRAY,
     "nombre": NAME_FIELD,
     "altura_m": "Altura inicial de la trayectoria (m sobre el terreno).",
-    "direccion": "forward (hacia adelante) o backward (retrotrayectoria).",
+    "direccion": "forward (trayectoria) o backward (retrotrayectoria).",
     "dataset": "Datos meteorológicos usados (GDAS1, GFS, GFS0P25).",
+    "arch_met": (
+        "Archivo(s) meteorológico(s) con que HYSPLIT calculó la trayectoria, según su salida. "
+        "En GDAS1, el archivo semanal (por ejemplo gdas1.feb25.w3); 'o current7days' indica "
+        "que la semana pudo no estar publicada aún y NOAA usó current7days (mismos datos)."
+    ),
     "meteo": (
         "pronostico: meteorología de pronóstico (GFS), el resultado es un pronóstico y no una "
         "observación; archivo: análisis meteorológico de archivo (GDAS1)."
@@ -80,7 +86,7 @@ POINT_FIELDS = {
     "id_tray": ID_TRAY,
     "nombre": NAME_FIELD,
     "altura_m": "Altura inicial de la trayectoria a la que pertenece el nodo (m).",
-    "direccion": "forward (hacia adelante) o backward (retrotrayectoria).",
+    "direccion": "forward (trayectoria) o backward (retrotrayectoria).",
     "inicio_utc": "Fecha y hora de inicio de la corrida en UTC (ISO 8601).",
     "duracion_h": "Duración simulada de la corrida (horas).",
     "meteo": "pronostico (GFS) o archivo (GDAS1); ver la capa trayectorias.",
@@ -134,10 +140,12 @@ MEASUREMENT_FIELDS = {
         "puede ser preliminar)."
     ),
 }
-ID_FOCO = "Identificador del foco en la corrida: corrida-identificador interno de Air Tracker."
+ID_PCALOR = (
+    "Identificador del punto de calor en la corrida: corrida-identificador interno de Air Tracker."
+)
 HOTSPOT_FIELDS = {
     "corrida": "Identificador de la corrida en Air Tracker.",
-    "id_foco": ID_FOCO,
+    "id_pcalor": ID_PCALOR,
     "fuente": (
         "Fuente de FIRMS: satélite y procesamiento (SP: estándar, histórico; NRT: casi tiempo "
         "real)."
@@ -186,6 +194,16 @@ class ExportData:
     @property
     def simulated(self) -> bool:
         return any(run.simulated for run in self.runs)
+
+    @property
+    def stations_km(self) -> float:
+        """Radio de las estaciones (el mismo para todas las corridas del archivo)."""
+        return self.measurement_infos[0].buffer_km
+
+    @property
+    def hotspots_km(self) -> float:
+        """Radio de los puntos de calor (el mismo para todas las corridas del archivo)."""
+        return self.hotspot_infos[0].buffer_km
 
 
 def _place(division: dict[str, Any] | None) -> str:
@@ -261,7 +279,7 @@ def _hotspots(run: Run, info: RunHotspots) -> list[dict[str, Any]]:
                 geojson.point(hotspot.longitude, hotspot.latitude),
                 {
                     "corrida": run.pk,
-                    "id_foco": f"{run.pk}-{hotspot.pk}",
+                    "id_pcalor": f"{run.pk}-{hotspot.pk}",
                     "fuente": hotspot.source,
                     "satelite": hotspot.satellite,
                     "instrum": hotspot.instrument,
@@ -280,7 +298,7 @@ def _hotspots(run: Run, info: RunHotspots) -> list[dict[str, Any]]:
     return features
 
 
-DIRECTION_SHORT = {"forward": "adelante", "backward": "retro"}
+DIRECTION_SHORT = {"forward": "trayectoria", "backward": "retrotrayectoria"}
 SIMULATED_SOURCE = "Simulada por Air Tracker (no es un cálculo de HYSPLIT)"
 NOAA_SOURCE = "NOAA Air Resources Laboratory, HYSPLIT (READY Web API)"
 
@@ -314,6 +332,7 @@ def _run_part(
     place = _place(summary["origin_municipality"])
     by_height = {item["height_m"]: item for item in summary["trajectories"]}
     meteo = METEOROLOGY_LABELS.get(meteorology_kind(run.dataset), "archivo")
+    met_files = met_files_label(run_met_files(run))
 
     lines: list[dict[str, Any]] = []
     points: list[dict[str, Any]] = []
@@ -333,6 +352,7 @@ def _run_part(
                 {
                     **identity,
                     "dataset": run.dataset,
+                    "arch_met": met_files,
                     "meteo": meteo,
                     "inicio_utc": geojson.utc_iso(run.start_time),
                     "duracion_h": run.duration_hours,
@@ -457,7 +477,7 @@ def measurements_note(data: ExportData) -> str:
     pairs = list(zip(data.runs, data.measurement_infos, strict=True))
     if not any(info.stations for _, info in pairs):
         return (
-            f"No hay estaciones SISAIRE a menos de {settings.SISAIRE_STATION_BUFFER_KM:g} km "
+            f"No hay estaciones SISAIRE a menos de {data.stations_km:g} km "
             "de la trayectoria."
         )
     incomplete = [
@@ -476,13 +496,13 @@ def measurements_note(data: ExportData) -> str:
 
 
 FIRMS_CITATION = (
-    "Datos de focos de calor: NASA Fire Information for Resource Management System (FIRMS), "
+    "Datos de puntos de calor: NASA Fire Information for Resource Management System (FIRMS), "
     "https://firms.modaps.eosdis.nasa.gov/, parte del ESDIS de la NASA."
 )
 
 
 def hotspots_note(data: ExportData) -> str:
-    """Estado de los focos FIRMS al generar el archivo (va en LEAME y en los metadatos)."""
+    """Estado de los puntos de calor FIRMS al generar el archivo (LEAME y metadatos)."""
     pairs = list(zip(data.runs, data.hotspot_infos, strict=True))
     problems = []
     for run, info in pairs:
@@ -491,16 +511,16 @@ def hotspots_note(data: ExportData) -> str:
             problems.append(f"{prefix}{info.error}")
         elif info.truncated:
             problems.append(
-                f"{prefix}se incluyen solo los primeros {settings.FIRMS_MAX_FEATURES} focos "
+                f"{prefix}se incluyen solo los primeros {settings.FIRMS_MAX_FEATURES} puntos "
                 "(FIRMS_MAX_FEATURES)."
             )
     count = sum(len(info.hotspots) for _, info in pairs)
     text = (
-        f"{count} focos de calor a menos de {settings.FIRMS_RUN_BUFFER_KM:g} km de la "
+        f"{count} puntos de calor a menos de {data.hotspots_km:g} km de la "
         "trayectoria en las horas de la corrida."
     )
     if problems:
-        text = f"FOCOS INCOMPLETOS ({'; '.join(problems)}) {text}"
+        text = f"PUNTOS DE CALOR INCOMPLETOS ({'; '.join(problems)}) {text}"
     return text
 
 
@@ -538,7 +558,7 @@ def readme_text(data: ExportData) -> str:
         "",
         "Capa estaciones (estaciones SISAIRE cercanas a la trayectoria)",
         "--------------------------------------------------------------",
-        f"Estaciones vigentes a menos de {settings.SISAIRE_STATION_BUFFER_KM:g} km de alguna "
+        f"Estaciones vigentes a menos de {data.stations_km:g} km (radio elegido) de alguna "
         "trayectoria.",
         "La cercanía es un criterio espacial de selección; no implica relación causal entre",
         "la masa de aire y las mediciones.",
@@ -560,10 +580,10 @@ def readme_text(data: ExportData) -> str:
         "compararlas con la trayectoria y en hora local como referencia.",
         *[f"{name}: {description}" for name, description in MEASUREMENT_FIELDS.items()],
         "",
-        "Capa focos (focos de calor FIRMS cercanos a la trayectoria)",
-        "-----------------------------------------------------------",
-        f"Detecciones a menos de {settings.FIRMS_RUN_BUFFER_KM:g} km de alguna trayectoria, en "
-        "las horas de la corrida (las mismas de la tabla mediciones).",
+        "Capa puntos_calor (puntos de calor FIRMS cercanos a la trayectoria)",
+        "--------------------------------------------------------------------",
+        f"Detecciones a menos de {data.hotspots_km:g} km (radio elegido) de alguna trayectoria,",
+        "en las horas de la corrida (las mismas de la tabla mediciones).",
         "La cercanía es un criterio espacial de selección; no implica que el fuego haya",
         "influido en la masa de aire ni en las mediciones.",
         *[
@@ -573,7 +593,7 @@ def readme_text(data: ExportData) -> str:
         ],
         "Para cada satélite se usa el procesamiento estándar (SP) en los días que FIRMS ya",
         "publicó y el casi tiempo real (NRT) después; nunca los dos el mismo día.",
-        "Cada foco corresponde al paso de un satélite (VIIRS y MODIS pasan unas pocas veces",
+        "Cada punto corresponde al paso de un satélite (VIIRS y MODIS pasan unas pocas veces",
         "al día): un periodo sin detecciones no significa que no haya habido fuego.",
         hotspots_note(data),
         FIRMS_CITATION,

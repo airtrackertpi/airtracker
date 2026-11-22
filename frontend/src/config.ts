@@ -42,9 +42,10 @@ export const FORECAST_NOTICE =
 
 /** Nombres de las capas en el control de capas. */
 export const OVERLAYS = {
-  hotspots: 'Focos de calor (FIRMS)',
-  runHotspots: 'Focos cercanos a la corrida',
+  hotspots: 'Puntos de calor (FIRMS)',
+  runHotspots: 'Puntos de calor cercanos a la corrida',
   stations: 'Estaciones SISAIRE',
+  runStations: 'Estaciones cercanas a la corrida',
   trajectories: 'Trayectorias HYSPLIT',
 } as const
 
@@ -56,6 +57,17 @@ export const FIRMS_SOURCE_LABELS: Record<string, string> = {
   VIIRS_SNPP_SP: 'VIIRS S-NPP (SP, histórico)',
   VIIRS_NOAA20_SP: 'VIIRS NOAA-20 (SP, histórico)',
   MODIS_SP: 'MODIS (SP, histórico)',
+}
+
+/**
+ * Parámetros de exportación con los radios elegidos (puntos de calor y estaciones), para
+ * que el archivo traiga lo mismo que se ve. Cadena vacía: radios por defecto del backend.
+ */
+export function radiusQuery(hotspotsKm: number | null, stationsKm: number | null): string {
+  const params = new URLSearchParams()
+  if (hotspotsKm !== null) params.set('hotspots_km', String(hotspotsKm))
+  if (stationsKm !== null) params.set('stations_km', String(stationsKm))
+  return params.toString()
 }
 
 /** Histórico sin filtros (cadenas vacías: sin filtro). */

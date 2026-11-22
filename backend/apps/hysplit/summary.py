@@ -14,6 +14,7 @@ from django.utils import timezone
 from apps.boundaries.models import AdminDivision
 from apps.boundaries.services import boundaries_loaded, division_payload, municipality_at
 from apps.core import geojson
+from apps.hysplit.meteorology import met_files_payload, run_met_files
 from apps.hysplit.models import Run, Trajectory, TrajectoryPoint
 
 # Divisiones que cruza la línea, ordenadas por la posición (0 a 1 a lo largo de
@@ -118,6 +119,7 @@ def run_summary(run: Run) -> dict[str, Any]:
     return {
         "boundaries_loaded": loaded,
         "origin_municipality": division_payload(origin) if origin else None,
+        "meteorology_files": met_files_payload(run_met_files(run)),
         "trajectories": trajectories,
         "departments": _merge([t["departments"] for t in trajectories]),
         "municipalities": _merge([t["municipalities"] for t in trajectories]),
@@ -128,7 +130,7 @@ def run_window(run: Run, now: datetime | None = None) -> tuple[datetime, datetim
     """Horas (UTC) que cubre la corrida, sin pasar de la hora actual.
 
     Hacia atrás desde el inicio en una retrotrayectoria y hacia adelante en una
-    directa. Lo usan las mediciones SISAIRE y los focos FIRMS de la corrida.
+    directa. Lo usan las mediciones SISAIRE y los puntos de calor FIRMS de la corrida.
     """
     span = timedelta(hours=run.duration_hours)
     if run.direction == Run.Direction.BACKWARD:

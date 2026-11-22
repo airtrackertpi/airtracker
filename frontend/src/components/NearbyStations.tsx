@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { RunStationCollection, RunStationProperties } from '../api/types'
 import { formatNumber } from '../utils/popup'
 import { formatColombia, formatUtc } from '../utils/time'
@@ -83,23 +83,47 @@ function Status({ data }: { data: RunStationCollection }) {
 interface NearbyStationsProps {
   data: RunStationCollection | null
   error: string | null
+  /** Se consulta otro radio; se muestran las del anterior mientras llega. */
+  refreshing: boolean
+  /** Estación cuyos valores se muestran (elegida aquí o en el mapa). */
+  selectedCode: string | null
+  onSelect: (code: string | null) => void
 }
 
-export function NearbyStations({ data, error }: NearbyStationsProps) {
-  const [selectedCode, setSelectedCode] = useState<string | null>(null)
+export function NearbyStations({
+  data,
+  error,
+  refreshing,
+  selectedCode,
+  onSelect,
+}: NearbyStationsProps) {
+  const detailRef = useRef<HTMLHeadingElement>(null)
+  const stations = data?.features.map((f) => f.properties) ?? []
+  // Si la estación quedó fuera del radio, no hay nada que mostrar.
+  const selected = stations.find((s) => s.code === selectedCode) ?? null
+  const selectedVisible = selected?.code ?? null
+
+  // Al elegir una estación (en la tabla o en el mapa) se desplaza la vista a sus valores.
+  useEffect(() => {
+    if (selectedVisible) detailRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [selectedVisible])
+
   if (error) return <p className="alert alert-error">{error}</p>
   if (!data) return <p className="hint">Buscando estaciones cercanas…</p>
-
-  const stations = data.features.map((f) => f.properties)
   const { metadata } = data
-  const selected = stations.find((s) => s.code === selectedCode) ?? null
 
   return (
     <>
       <Status data={data} />
+      {refreshing && (
+        <p className="hint" role="status">
+          Actualizando las estaciones con el nuevo radio…
+        </p>
+      )}
       <p className="hint">
         {stations.length} estaciones a menos de {metadata.buffer_km.toLocaleString('es-CO')} km de
-        la trayectoria · mediciones de {formatUtc(metadata.window_start)} a{' '}
+        la trayectoria (el radio se ajusta en «Estado de la corrida»; en el mapa se resaltan con
+        borde oscuro) · mediciones de {formatUtc(metadata.window_start)} a{' '}
         {formatUtc(metadata.window_end)}. La cercanía es un criterio espacial; no implica relación
         causal. Valores tal como los publica SISAIRE (los del año en curso pueden ser preliminares).
       </p>
@@ -137,7 +161,7 @@ export function NearbyStations({ data, error }: NearbyStationsProps) {
                       type="button"
                       className="link-button"
                       aria-pressed={s.code === selectedCode}
-                      onClick={() => setSelectedCode(s.code === selectedCode ? null : s.code)}
+                      onClick={() => onSelect(s.code === selectedCode ? null : s.code)}
                     >
                       {s.code === selectedCode ? 'Ocultar' : 'Ver valores'}
                     </button>
@@ -150,7 +174,7 @@ export function NearbyStations({ data, error }: NearbyStationsProps) {
       )}
       {selected && (
         <>
-          <h4>
+          <h4 ref={detailRef} className="station-detail-title">
             {selected.name} ({selected.code}){' '}
             {selected.detail_url.startsWith('https://') && (
               <a href={selected.detail_url} target="_blank" rel="noopener noreferrer">

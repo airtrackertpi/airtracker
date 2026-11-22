@@ -19,7 +19,7 @@ export const HELP = {
     'Momento en que la masa de aire está en el origen. HYSPLIT trabaja en UTC; Colombia es ' +
     'UTC−5 (07:00 hora local = 12:00 UTC). La API solo acepta horas enteras.',
   direction:
-    'Backward (retrotrayectoria): de dónde venía el aire que llega al origen. Forward: hacia ' +
+    'Backward (retrotrayectoria): de dónde venía el aire que llega al origen. Trayectoria (forward): hacia ' +
     'dónde se mueve el aire que sale del origen.',
   duration:
     'Horas simuladas hacia atrás o hacia adelante, entre 1 y 120 (límite de la READY Web API). ' +
@@ -43,16 +43,22 @@ export const HELP = {
     'consulta de estado y descarga cuenta. Se reserva una parte para terminar las corridas en ' +
     'curso. Las consultas servidas desde la caché no consumen cuota.',
   hotspotDates:
-    'Rango de fechas en UTC, como las registra FIRMS. Se muestran los focos del área visible ' +
-    'del mapa. Las exportaciones de cada corrida traen aparte los focos cercanos a la ' +
+    'Rango de fechas en UTC, como las registra FIRMS. Se muestran los puntos de calor del área ' +
+    'visible del mapa. Las exportaciones de cada corrida traen aparte los cercanos a la ' +
     'trayectoria en las horas de la corrida, con la fuente adecuada para esas fechas.',
   runHotspots:
-    'Focos de FIRMS a menos de la distancia configurada (25 km por defecto) de alguna ' +
-    'trayectoria, en las horas que cubre la corrida: los mismos que trae la capa focos de los ' +
-    'archivos exportados. Para cada satélite se usa el procesamiento estándar (SP) donde FIRMS ' +
+    'Puntos de calor de FIRMS a menos del radio elegido (25 km por defecto) de alguna ' +
+    'trayectoria, en las horas que cubre la corrida: los mismos que trae la capa puntos_calor ' +
+    'de los archivos exportados. Para cada satélite se usa el procesamiento estándar (SP) donde FIRMS ' +
     'ya lo publicó y el casi tiempo real (NRT) después. La cercanía es un criterio espacial de ' +
-    'selección; no implica que el fuego haya influido en la masa de aire. Cada foco es el paso ' +
-    'de un satélite: un periodo sin focos no significa que no hubo fuego.',
+    'selección; no implica que el fuego haya influido en la masa de aire. Cada punto es el paso ' +
+    'de un satélite: un periodo sin puntos de calor no significa que no hubo fuego.',
+  radius:
+    'Distancia máxima a cualquier trayectoria de la corrida para incluir puntos de calor y ' +
+    'estaciones SISAIRE. Al cambiarla se actualizan el mapa, el resumen, la tabla de estaciones ' +
+    'y los archivos exportados, que anotan el radio usado. Un radio mayor puede tardar más: las ' +
+    'estaciones nuevas necesitan descargar sus mediciones. La cercanía es un criterio espacial ' +
+    'de selección; no implica relación causal.',
   hotspotSources:
     'VIIRS (satélites S-NPP, NOAA-20 y NOAA-21; píxel de 375 m) y MODIS (Terra y Aqua; 1 km). ' +
     'NRT: casi tiempo real, para el periodo reciente. SP: procesamiento estándar, para fechas ' +
@@ -62,12 +68,20 @@ export const HELP = {
     'del Aire" del IDEAM (la misma del mapa del portal SISAIRE) y actualizadas una vez al día. ' +
     'El tipo (fija o indicativa) es el que reporta el IDEAM. La capa no informa si la estación ' +
     'está operando; la ficha técnica de cada estación se abre desde su ventana emergente.',
+  meteorologyFile:
+    'Archivo meteorológico con que HYSPLIT calculó la trayectoria, tomado de su propia salida. ' +
+    'La READY Web API no deja elegirlo: NOAA lo escoge según la fecha y la duración. En GDAS1 ' +
+    'es el archivo semanal que muestra la web de HYSPLIT (w1 desde el día 1, w2 desde el 8, w3 ' +
+    'desde el 15, w4 desde el 22 y w5 desde el 29). Si la corrida cruza semanas, aparecen varios ' +
+    'con el número de nodos calculados con cada uno. "o current7days": la semana pudo no estar ' +
+    'publicada aún y NOAA usó current7days, que tiene los mismos datos.',
   outputAttributes:
     'Valores geométricos de cada trayectoria: distancia medida sobre el elipsoide, altitud ' +
     'sobre el terreno y divisiones del DANE que cruza la línea, en orden desde el origen. ' +
     'Describen el recorrido; no implican relación causal entre capas.',
   nearbyStations:
-    'Estaciones SISAIRE a menos de la distancia configurada de alguna trayectoria, con sus ' +
+    'Estaciones SISAIRE a menos del radio elegido de alguna trayectoria (en el mapa, con borde ' +
+    'oscuro), con sus ' +
     'mediciones horarias (PM10, PM2.5, O3, NO2, SO2 y CO) en las horas que cubre la corrida. ' +
     'Años cerrados: conjunto "Calidad del Aire en Colombia" del IDEAM en datos.gov.co. Año en ' +
     'curso: portal SISAIRE (datos que pueden ser preliminares). SISAIRE publica en hora de ' +
@@ -85,7 +99,7 @@ export const HELP = {
     'siempre la corrida completa.',
   arrows:
     'Las flechas indican el sentido en que avanza el aire con el tiempo. En una ' +
-    'retrotrayectoria apuntan hacia el origen; en una trayectoria hacia adelante, se alejan de él.',
+    'retrotrayectoria apuntan hacia el origen; en una trayectoria (forward), se alejan de él.',
   points:
     'Nodos de la trayectoria cada hora. La hora relativa es negativa en una retrotrayectoria. ' +
     'Altitud en metros sobre el terreno; la presión la calcula HYSPLIT en cada nodo.',

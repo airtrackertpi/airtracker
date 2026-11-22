@@ -22,6 +22,8 @@ export interface AppConfig {
     max_area_deg2: number
   }
   sisaire: { mode: string }
+  /** Radios (km) por defecto y límites para los puntos de calor y estaciones de una corrida. */
+  run_buffers: { hotspots_km: number; stations_km: number; min_km: number; max_km: number }
   boundaries: { loaded: boolean }
   exports: { max_runs: number }
 }
@@ -62,7 +64,7 @@ export interface HotspotMetadata {
 
 export type HotspotCollection = Collection<Point, HotspotProperties, HotspotMetadata>
 
-/** Foco cercano a una corrida: el mismo de la capa focos de la exportación. */
+/** Punto de calor cercano a una corrida: el mismo de la capa puntos_calor de la exportación. */
 export interface RunHotspotProperties extends HotspotProperties {
   distance_km: number
 }
@@ -246,10 +248,24 @@ export interface TrajectorySummary {
   municipalities: DivisionRef[]
 }
 
+/** Archivo meteorológico que HYSPLIT declara en su salida (encabezado del tdump). */
+export interface MeteorologyFile {
+  /** Nombre para mostrar: gdas1.feb25.w3, "… (o current7days)" o modelo e inicio. */
+  label: string
+  /** Archivo semanal GDAS1, si aplica. */
+  name: string | null
+  model: string
+  start: string
+  /** Nodos (de todas las alturas) calculados con este archivo. */
+  nodes: number
+  maybe_current7days: boolean
+}
+
 /** Atributos de salida calculados por el backend (sin análisis ni atribución). */
 export interface RunSummary {
   boundaries_loaded: boolean
   origin_municipality: Municipality | null
+  meteorology_files: MeteorologyFile[]
   trajectories: TrajectorySummary[]
   departments: DivisionRef[]
   municipalities: DivisionRef[]

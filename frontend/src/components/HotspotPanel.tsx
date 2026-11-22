@@ -11,7 +11,7 @@ interface HotspotPanelProps {
   onChange: (filters: HotspotFilters) => void
   state: HotspotState
   enabled: boolean
-  /** Corrida abierta: el filtro muestra su periodo y vuelve a los focos actuales al cerrarla. */
+  /** Corrida abierta: el filtro muestra su periodo y vuelve a los actuales al cerrarla. */
   runId?: number | null
 }
 
@@ -30,7 +30,7 @@ function HotspotStatus({ state, enabled }: { state: HotspotState; enabled: boole
   return (
     <>
       <p className="hint" aria-live="polite">
-        {metadata.count.toLocaleString('es-CO')} focos en el área visible.
+        {metadata.count.toLocaleString('es-CO')} puntos de calor en el área visible.
         {metadata.truncated && ' Se muestran solo los primeros resultados: reduzca el área o el rango.'}
       </p>
       {metadata.warnings.length > 0 && (
@@ -61,15 +61,15 @@ export function HotspotPanel({
     <>
       {runId !== null && (
         <p className="notice" role="note">
-          Corrida #{runId} abierta: se muestran los focos de las fechas de la corrida, con las
-          fuentes que tienen datos en esas fechas. Al cerrar la corrida vuelven los focos
+          Corrida #{runId} abierta: se muestran los puntos de calor de las fechas de la corrida,
+          con las fuentes que tienen datos en esas fechas. Al cerrar la corrida vuelven los
           actuales.
         </p>
       )}
       <div className="field-row">
         <label>
           <span className="label-text">
-            Desde (UTC) <InfoTip label="fechas de focos de calor">{HELP.hotspotDates}</InfoTip>
+            Desde (UTC) <InfoTip label="fechas de puntos de calor">{HELP.hotspotDates}</InfoTip>
           </span>
           <input
             type="date"

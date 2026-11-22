@@ -73,7 +73,7 @@ La base de datos tiene una restricción única parcial: solo puede existir una c
 - Las trayectorias simuladas son deterministas y plausibles (viento del este con ondulaciones), pero **no son un cálculo meteorológico**. La interfaz y la API las marcan como simuladas.
 - El cliente real sigue la guía v0.7.0, pero la forma de enviar la API key se describe en un documento que NOAA entrega al registrarse. Mientras no se implemente, la verificación `hysplit.E003` impide arrancar con `HYSPLIT_MODE=live`.
 
-## 8. Consulta de focos de calor FIRMS
+## 8. Consulta de puntos de calor FIRMS
 
 - La API de área de FIRMS acepta **de 1 a 5 días por solicitud**, contados desde la fecha indicada. Los rangos se dividen en bloques de 5 días **alineados a una grilla fija de fechas**, para que consultas con rangos distintos reutilicen los mismos bloques.
 - El área se **amplía a grados enteros** antes de consultar FIRMS, de modo que mover un poco el mapa no genera llamadas nuevas. Luego se filtran las detecciones del área exacta.
@@ -179,15 +179,15 @@ El razonamiento completo está en las [especificaciones de diseño, sección 6.1
   - dBASE no tiene un tipo fecha y hora: si GDAL interpreta las fechas, guarda solo el día y se pierde la hora de cada nodo.
   - Por eso se usa la opción `DATE_AS_STRING=YES` al leer el GeoJSON intermedio.
 - **Textos largos:** en el Shapefile se recortan a 254 caracteres y terminan en "...". KMZ y GeoJSON conservan el texto completo.
-- **Nombre legible e identificadores de unión:** cada línea y cada nodo traen `nombre` (origen, dirección, altura, inicio y corrida; por ejemplo "VILLA DE LEYVA (BOYACÁ) · adelante · 100 m · 2026-11-10 12 UTC · corrida 8") e `id_tray` (corrida-altura), que une la capa `puntos` con `trayectorias`. Los nodos también traen la dirección, el inicio, la duración, el tipo de meteorología, y el municipio y departamento donde están. Así cada archivo se interpreta sin documentos aparte, como pidió el IDEAM en la reunión del 22 de septiembre de 2026 (minutos 26:17 y 31:11).
+- **Nombre legible e identificadores de unión:** cada línea y cada nodo traen `nombre` (origen, dirección, altura, inicio y corrida; por ejemplo "VILLA DE LEYVA (BOYACÁ) · trayectoria · 100 m · 2026-11-10 12 UTC · corrida 8") e `id_tray` (corrida-altura), que une la capa `puntos` con `trayectorias`. Los nodos también traen la dirección, el inicio, la duración, el tipo de meteorología, y el municipio y departamento donde están. Así cada archivo se interpreta sin documentos aparte, como pidió el IDEAM en la reunión del 22 de septiembre de 2026 (minutos 26:17 y 31:11).
 - **Varias corridas en un archivo:** `GET /api/runs/export/{formato}/?ids=3,6,8` (hasta `EXPORT_MAX_RUNS`, 20 por defecto). Se seleccionan en el histórico.
   - Las capas son las mismas de una corrida, con las filas de todas. En el KMZ cada carpeta tiene una subcarpeta por corrida.
   - Las estaciones y mediciones se repiten por corrida, porque la distancia y el periodo cambian. Se unen con `id_est` (corrida-código).
   - Si se mezclan corridas de pronóstico y de archivo, el aviso lo indica y el campo `meteo` distingue cada línea.
   - El archivo combinado no se guarda: se arma a pedido, porque las combinaciones posibles son muchas y cada archivo pesa poco.
 - **Pronóstico o archivo:** el campo `meteo` de la capa `trayectorias` vale `pronostico` (GFS) o `archivo` (GDAS1). Las corridas con pronóstico llevan además un aviso en `LEAME.txt`, en la descripción del KMZ y en los metadatos del GeoJSON (sección 17).
-- **Focos de calor FIRMS:** el Shapefile agrega la capa `focos`, el KMZ la carpeta "Focos de calor (FIRMS)" y el GeoJSON los focos como puntos. Detalle en la sección 20.
-- **Campo `capa` en el GeoJSON:** todas las capas van en una sola colección. El campo `capa` (`trayectoria`, `nodo`, `estacion` o `foco`) permite separarlas en QGIS con un filtro.
+- **Puntos de calor FIRMS:** el Shapefile agrega la capa `puntos_calor`, el KMZ la carpeta "Puntos de calor (FIRMS)" y el GeoJSON los incluye como puntos. Detalle en la sección 20.
+- **Campo `capa` en el GeoJSON:** todas las capas van en una sola colección. El campo `capa` (`trayectoria`, `nodo`, `estacion` o `punto_calor`) permite separarlas en QGIS con un filtro.
 - **Regeneración por cambios de formato (versión actual: 4):** la huella guardada en `Export.content_signature` incluye una versión del formato (`EXPORT_LAYOUT_VERSION`). Al cambiar campos o avisos se incrementa, y los archivos ya generados se vuelven a crear al pedirlos.
 - **Corridas simuladas:** quedan marcadas en el nombre del archivo (`_SIMULADA`), en el campo `simulada` y en una advertencia (`LEAME.txt`, descripción del KMZ y metadatos del GeoJSON).
 - **Colores en el KMZ:** son los mismos por altura que en el mapa (rojo, azul y verde, como en los gráficos de HYSPLIT).
@@ -205,8 +205,8 @@ El razonamiento completo está en las [especificaciones de diseño, sección 6.1
   - Filtros (`GET /api/runs/`): `start_from` y `start_to` (fecha de inicio en UTC), `direction` y `place`.
   - `place` busca, sin tildes ni mayúsculas, en el nombre del municipio que contiene el origen y en el de su departamento ("bogota", "boyaca", "leyva boyaca"). La comparación es espacial: el origen (`Run.location`) contra los polígonos del DANE. No se guarda el municipio en la corrida, así que el filtro sigue siendo correcto si se vuelven a cargar los límites.
   - Cada fila muestra el municipio de origen (`origin_place`) en lugar de solo las coordenadas.
-- **Focos actuales y focos de la corrida:** sin corrida abierta, la capa de focos muestra los de hoy y ayer. Al abrir una corrida completada pasa sola a las fechas de la corrida y a las fuentes con datos en esas fechas, y lo indica en el panel de focos. El usuario puede cambiar ese filtro mientras la corrida esté abierta. Al cerrarla vuelven los focos actuales.
-- **Cerrar corrida:** el botón del panel de estado deja la vista como al entrar: sin corrida, sin origen, con el formulario en sus valores iniciales, el mapa en la vista inicial y los focos actuales.
+- **Puntos de calor actuales y de la corrida:** sin corrida abierta, la capa de puntos de calor muestra los de hoy y ayer. Al abrir una corrida completada pasa sola a las fechas de la corrida y a las fuentes con datos en esas fechas, y lo indica en el panel de puntos de calor. El usuario puede cambiar ese filtro mientras la corrida esté abierta. Al cerrarla vuelven los puntos de calor actuales.
+- **Cerrar corrida:** el botón del panel de estado deja la vista como al entrar: sin corrida, sin origen, con el formulario en sus valores iniciales, el mapa en la vista inicial y los puntos de calor actuales.
 - **Altura del panel de atributos:** se cambia arrastrando su borde superior o con las flechas arriba y abajo sobre él. El doble clic vuelve a la altura inicial. El mapa conserva al menos 120 px. La altura elegida se guarda en el navegador (`localStorage`); si no se puede guardar, dura hasta recargar la página.
 
 ## 16. Mediciones SISAIRE de las estaciones cercanas a una corrida
@@ -278,7 +278,7 @@ Responden a solicitudes del IDEAM en la reunión del 22 de septiembre de 2026, d
 
 ### Flechas de dirección
 
-- **Qué indican:** el sentido en que avanza el aire con el tiempo. En una retrotrayectoria apuntan hacia el origen; en una trayectoria hacia adelante, se alejan de él. Es el sentido físico del movimiento, no el orden de cálculo de HYSPLIT.
+- **Qué indican:** el sentido en que avanza el aire con el tiempo. En una retrotrayectoria apuntan hacia el origen; en una trayectoria (forward), se alejan de él. Es el sentido físico del movimiento, no el orden de cálculo de HYSPLIT.
 - **Cálculo:** se ordenan los nodos por hora y se ubica una flecha en la mitad de un tramo cada cierto número de nodos, para unas ocho por trayectoria. El rumbo se calcula en la proyección del mapa (Web Mercator), que conserva los ángulos, así que no cambia con el zoom (`frontend/src/utils/trajectory.ts`).
 - **Solo en el mapa:** las flechas son simbología. Los archivos exportados ya traen líneas con el orden de los nodos y el campo `edad_h`, con los que ArcGIS o QGIS dibujan flechas de dirección.
 
@@ -360,15 +360,15 @@ Las corridas en serie (por ejemplo, cada 6 horas) y la carga de coordenadas desd
   2. Correr HYSPLIT en el servidor del IDEAM. NOAA distribuye la versión para Linux a usuarios registrados. Requiere descargar los archivos meteorológicos en formato ARL (GDAS1, GFS) desde los servidores de NOAA. Air Tracker lo incorporaría como un nuevo adaptador del cliente (por ejemplo, `LocalHysplitClient`, con `HYSPLIT_MODE=local`). El resto del sistema no cambia, porque ya lee el `tdump`.
 - La opción 2 tiene costos: espacio en disco y descargas periódicas de meteorología, y verificar los términos de uso de HYSPLIT para una instalación institucional.
 
-## 20. Focos de calor FIRMS en la exportación de una corrida
+## 20. Puntos de calor FIRMS en la exportación de una corrida
 
-En el mapa, los focos se consultan por el área visible y las fechas del filtro (sección 8). Los archivos exportados traen además, para cada corrida, los focos cercanos a la trayectoria, para que el usuario los tenga junto a la trayectoria en su SIG (`apps/firms/runs.py`).
+En el mapa, los puntos de calor se consultan por el área visible y las fechas del filtro (sección 8). Los archivos exportados traen además, para cada corrida, los puntos de calor cercanos a la trayectoria, para que el usuario los tenga junto a la trayectoria en su SIG (`apps/firms/runs.py`).
 
-### Qué focos se incluyen
+### Qué puntos de calor se incluyen
 
 - **Área:** las detecciones a menos de `FIRMS_RUN_BUFFER_KM` (25 km por defecto) de alguna trayectoria. La distancia se mide sobre el elipsoide (`ST_DWithin` y `ST_Distance` sobre `geography`) y va en el campo `dist_km`.
   - Es el mismo criterio de las estaciones SISAIRE (sección 16): un criterio espacial de selección, no una atribución causal. `LEAME.txt` lo dice de forma explícita.
-- **Periodo:** las horas que cubre la corrida, las mismas de la tabla de mediciones (`run_window`). Cada foco es el paso de un satélite, y VIIRS y MODIS pasan unas pocas veces al día. Por eso un periodo sin detecciones no significa que no hubo fuego; `LEAME.txt` también lo aclara.
+- **Periodo:** las horas que cubre la corrida, las mismas de la tabla de mediciones (`run_window`). Cada punto de calor es el paso de un satélite, y VIIRS y MODIS pasan unas pocas veces al día. Por eso un periodo sin detecciones no significa que no hubo fuego; `LEAME.txt` también lo aclara.
 - **Satélites:** los de `FIRMS_DEFAULT_SOURCES` (S-NPP, NOAA-20 y MODIS).
 
 ### Procesamiento estándar (SP) o casi tiempo real (NRT)
@@ -381,30 +381,30 @@ En el mapa, los focos se consultan por el área visible y las fechas del filtro 
   - MODIS: SP hasta el 31/08/2026 y NRT desde el 01/09/2026.
 - Air Tracker consulta esas fechas en `/api/data_availability/csv/{MAP_KEY}/ALL` (en caché 6 horas y registrada en `ApiLog`). Para cada satélite usa SP en los días que ya publicó y NRT después.
 - Nunca se combinan las dos versiones del mismo satélite en un día: la misma detección aparecería dos veces.
-- Así, una corrida de febrero de 2025 trae focos SP y una de la semana pasada trae focos NRT, sin que el usuario elija la fuente.
+- Así, una corrida de febrero de 2025 trae puntos de calor SP y una de la semana pasada trae puntos de calor NRT, sin que el usuario elija la fuente.
 
 ### Descarga y caché
 
 - Se consulta el rectángulo de las trayectorias, ampliado en `FIRMS_RUN_BUFFER_KM`, con la misma función y la misma caché por bloques del mapa (`ensure_hotspots`). Después se filtra por distancia en PostGIS.
 - La descarga ocurre al pedir el archivo; para una corrida de 48 horas son 3 a 6 llamadas en paralelo. El límite de FIRMS es de unas 5.000 llamadas cada 10 minutos.
-- La huella del archivo (`content_signature`) incluye los focos. Si FIRMS falla o llegan detecciones nuevas, el archivo se vuelve a generar en la siguiente descarga.
-- Si FIRMS no responde o falta `FIRMS_MAP_KEY`, el archivo se genera igual, con el estado en `LEAME.txt`, en la carpeta del KMZ y en los metadatos del GeoJSON (`focos_estado`).
-- Hay un máximo de `FIRMS_MAX_FEATURES` focos; si se llega a él, el estado lo indica.
+- La huella del archivo (`content_signature`) incluye los puntos de calor. Si FIRMS falla o llegan detecciones nuevas, el archivo se vuelve a generar en la siguiente descarga.
+- Si FIRMS no responde o falta `FIRMS_MAP_KEY`, el archivo se genera igual, con el estado en `LEAME.txt`, en la carpeta del KMZ y en los metadatos del GeoJSON (`puntos_calor_estado`).
+- Hay un máximo de `FIRMS_MAX_FEATURES` puntos de calor; si se llega a él, el estado lo indica.
 
 ### En el mapa
 
-- Al abrir una corrida completada, la capa "Focos cercanos a la corrida" muestra los mismos focos del archivo (`GET /api/runs/{id}/hotspots/`). Se dibujan más grandes y con borde oscuro, y la ventana de cada uno trae la distancia a la trayectoria.
-- El panel de estado indica cuántos son y de qué fuentes. La capa general de focos sigue con su propio filtro de fechas y fuentes.
-- Al abrir la corrida, ese filtro pasa solo a las fechas de la corrida y a las fuentes que usó (SP o NRT); al cerrarla vuelve a los focos actuales (sección 15). Antes había un botón "Ver focos del periodo" que cambiaba solo las fechas: en una corrida antigua seguía pidiendo NRT y no mostraba nada.
-- Se encontró en la prueba de la corrida #9 (Bogotá, 20/02/2025): el archivo traía bien los 24 focos SP, pero el mapa mostraba los del día.
+- Al abrir una corrida completada, la capa "Puntos de calor cercanos a la corrida" muestra los mismos puntos de calor del archivo (`GET /api/runs/{id}/hotspots/`). Se dibujan más grandes y con borde oscuro, y la ventana de cada uno trae la distancia a la trayectoria.
+- El panel de estado indica cuántos son y de qué fuentes. La capa general de puntos de calor sigue con su propio filtro de fechas y fuentes.
+- Al abrir la corrida, ese filtro pasa solo a las fechas de la corrida y a las fuentes que usó (SP o NRT); al cerrarla vuelve a los puntos de calor actuales (sección 15). Antes había un botón "Ver focos del periodo" (nombre de entonces) que cambiaba solo las fechas: en una corrida antigua seguía pidiendo NRT y no mostraba nada.
+- Se encontró en la prueba de la corrida #9 (Bogotá, 20/02/2025): el archivo traía bien los 24 puntos de calor SP, pero el mapa mostraba los del día.
 
 ### Campos
 
-`corrida`, `id_foco`, `fuente`, `satelite`, `instrum`, `fecha_utc`, `fecha_loc`, `confianza`, `brillo_k`, `frp_mw`, `dia_noche`, `lat`, `lon` y `dist_km`. La descripción de cada uno va en `LEAME.txt`, con la cita de FIRMS que piden sus condiciones de uso.
+`corrida`, `id_pcalor`, `fuente`, `satelite`, `instrum`, `fecha_utc`, `fecha_loc`, `confianza`, `brillo_k`, `frp_mw`, `dia_noche`, `lat`, `lon` y `dist_km`. La descripción de cada uno va en `LEAME.txt`, con la cita de FIRMS que piden sus condiciones de uso.
 
 ## 21. Barra lateral tipo rail de iconos con paneles flotantes
 
-La interfaz principal deja la columna apilada de paneles y pasa a un rail delgado de iconos (`frontend/src/components/Sidebar/`), uno por sección (origen, corrida, resultados, focos, estaciones), ordenado según el flujo de trabajo del técnico, para que el mapa sea el protagonista.
+La interfaz principal deja la columna apilada de paneles y pasa a un rail delgado de iconos (`frontend/src/components/Sidebar/`), uno por sección (origen, corrida, resultados, puntos de calor, estaciones), ordenado según el flujo de trabajo del técnico, para que el mapa sea el protagonista.
 
 ### Comportamiento
 
@@ -423,3 +423,47 @@ La interfaz principal deja la columna apilada de paneles y pasa a un rail delgad
 ### Estructura
 
 `Sidebar/` agrupa todo lo de la barra lateral: `Sidebar.tsx` (composición, controlada por `App`), `SidebarRail.tsx` (nav de iconos y badges), `sections.ts` (ids y etiquetas, única fuente de verdad), `icons.tsx` (SVG inline, sin dependencias nuevas), `useRailSection.ts` (estado y persistencia) y `Sidebar.css` (estilos propios, fuera de `index.css`). Textos en español, identificadores en inglés, según las convenciones del repo.
+
+## 22. Ajustes pedidos por el IDEAM (noviembre de 2026)
+
+En la revisión de noviembre de 2026 el IDEAM pidió seis cambios. Cinco se implementaron; el otro no se puede hacer con la READY Web API.
+
+### Terminología e interfaz
+
+- **Dirección:** las opciones se llaman "Retrotrayectoria (backward)" y "Trayectoria (forward)", en lugar de "Hacia adelante". El valor interno sigue siendo `forward` y `backward`, así que las corridas guardadas no cambian. El nombre legible de las exportaciones usa `trayectoria` o `retrotrayectoria`.
+- **Puntos de calor:** en la interfaz, las exportaciones y la documentación se dice "puntos de calor" en lugar de "focos". En los archivos cambian la capa (`puntos_calor`), el identificador (`id_pcalor`), el valor del campo `capa` del GeoJSON (`punto_calor`) y sus metadatos (`puntos_calor_estado` y `puntos_calor_fuente`). Los nombres internos del código (`FireHotspot`, `hotspots`) no cambian.
+- **Perfil vertical:** es lo primero de la tabla de atributos, antes de los atributos de entrada y salida.
+
+### Archivo meteorológico usado
+
+- **Pedido:** poder elegir el archivo GDAS (por ejemplo `gdas1.nov26.w1`), como en la web de HYSPLIT.
+- **Restricción:** la READY Web API no tiene un parámetro para el archivo. NOAA lo escoge según `startDate`, `startHour` y la duración (guía v0.7.0, sección de trayectorias). Se acordó con el equipo no ofrecer la elección y, en cambio, **mostrar qué archivo se usó**.
+- **Cómo se obtiene:** HYSPLIT declara en el encabezado del `tdump` cada archivo que leyó (modelo y fecha de inicio), y en cada nodo, el número del archivo con que lo calculó (`apps/hysplit/meteorology.py`). No hay que guardar nada nuevo: el `tdump` ya está en la corrida.
+- **Nombre:** GDAS1 se publica en archivos semanales `gdas1.<mes><año>.w<n>`. w1 empieza el día 1, w2 el 8, w3 el 15, w4 el 22 y w5 el 29. Si el archivo empieza en uno de esos días a las 00 UTC, se muestra ese nombre. Si no, se muestran el modelo y la fecha de inicio (por ejemplo, en GFS el ciclo de pronóstico).
+- **Varias semanas:** si la corrida cruza semanas, se listan todos los archivos que usó, con cuántos nodos se calcularon con cada uno.
+- **current7days:** para las semanas que NOAA aún no publica como archivo semanal se usa `current7days`, con los mismos análisis GDAS. El encabezado del `tdump` no distingue los dos casos. Por eso, si la corrida se calculó menos de dos días después de terminar la semana, se muestra "gdas1.nov26.w3 (o current7days)".
+- **Dónde se ve:** en los atributos de entrada (fila "Archivo meteorológico") y en el campo `arch_met` de la capa `trayectorias` de las exportaciones.
+- **Ejemplo real:** la salida de NOAA guardada para las pruebas (retrotrayectoria de 48 h desde Bogotá, inicio el 20/02/2025 a las 18 UTC) declara `GDAS 25 2 15`, es decir `gdas1.feb25.w3`: la semana del 15 al 21 de febrero, que contiene todo el periodo simulado. Queda pendiente compararlo con la web de HYSPLIT junto con la validación de las corridas reales.
+
+### GDAS 0,5° y GFS 0,25° de archivo: no disponibles
+
+- La web de HYSPLIT ofrece tres archivos históricos: GDAS 1° (desde 2005), GDAS 0,5° (09/2007–06/2019) y GFS 0,25° (desde 06/2019).
+- La READY Web API solo documenta **GDAS1** como archivo (guía v0.7.0, anexo A). Su `GFS0p25` es el pronóstico de 84 h, no el archivo histórico. Por eso Air Tracker solo ofrece GDAS1 para fechas pasadas.
+- Si el IDEAM corre HYSPLIT en su servidor (sección 19, opción 2), los otros archivos sí se podrían usar, porque NOAA los publica para descarga.
+
+### Radio ajustable de puntos de calor y estaciones
+
+- **Pedido:** cambiar en tiempo real los 25 km del radio, por separado para las estaciones SISAIRE y los puntos de calor, para revisar qué hay a distintas distancias.
+- **Interfaz:** en el panel de estado de la corrida hay un deslizador con casilla numérica para cada capa, en km enteros. Va de 1 km a `RUN_BUFFER_MAX_KM` (100 km por defecto). El valor inicial sigue siendo el de `FIRMS_RUN_BUFFER_KM` y `SISAIRE_STATION_BUFFER_KM`.
+- **API:** `GET /api/runs/{id}/hotspots/?buffer_km=` y `GET /api/runs/{id}/stations/?buffer_km=`. Las exportaciones reciben `?hotspots_km=` y `?stations_km=`. Un valor fuera de rango responde 400. Sin parámetro se usa el valor por defecto, así que los clientes anteriores no cambian.
+- **Consultas:** la interfaz consulta 400 ms después de que el control deja de moverse, para no pedir cada kilómetro. Mientras llega la respuesta, el mapa y las tablas conservan lo anterior con el aviso "Actualizando…".
+- **Costo:**
+  - Puntos de calor: un radio mayor amplía el rectángulo que se pide a FIRMS. Solo se descargan los bloques que no estén en la caché, y el límite de FIRMS (unas 5.000 llamadas cada 10 minutos) da margen de sobra.
+  - Estaciones: la lista sale al instante de PostGIS. Pero cada estación nueva necesita sus mediciones, y las del año en curso vienen del portal SISAIRE, que atiende una descarga a la vez. Por eso un radio grande puede tardar uno o dos minutos. La caché por estación y día evita repetir descargas.
+  - Ninguno consume cuota de NOAA: la trayectoria ya está calculada.
+- **Por qué 100 km como máximo:** cubre los análisis regionales que se plantearon sin permitir consultas que crucen medio país y saturen el portal SISAIRE. Es configurable.
+- **Exportaciones:** usan los radios que se ven en pantalla. `LEAME.txt` y los metadatos anotan el radio, y la huella del archivo lo incluye, así que cambiar el radio genera un archivo nuevo.
+- **Estaciones en el mapa:** la capa "Estaciones cercanas a la corrida" resalta las que están dentro del radio de estaciones, igual que los puntos de calor: el mismo rombo, más grande y con borde oscuro. Usa los mismos datos de la tabla (`GET /api/runs/{id}/stations/`), así que no hay consultas nuevas.
+  - Su ventana muestra la distancia a la trayectoria y cuántas mediciones horarias hay de cada contaminante. Se arma con componentes de React y no con la capa GeoJSON, para que los conteos se actualicen mientras se descargan las mediciones sin cerrar la ventana.
+  - "Ver valores en la tabla" abre la tabla de atributos en los valores de esa estación. La estación elegida se marca con un halo en el mapa y en la fila de la tabla, y la selección es la misma desde el mapa o desde la tabla.
+- **Descargas en curso:** la descarga de mediciones sigue bloqueada por corrida. Si el usuario cambia el radio mientras otra está en curso, la siguiente consulta del panel (cada 5 s) encola la que falta cuando la anterior termina.

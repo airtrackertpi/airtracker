@@ -5,38 +5,61 @@ import type { RunHotspotCollection } from '../api/types'
 
 interface RunHotspotsState {
   runId: number | null
+  bufferKm: number | null
   data: RunHotspotCollection | null
   error: string | null
 }
 
-/**
- * Focos FIRMS cercanos a una corrida completada, en las horas de la corrida.
- * Son los mismos de la capa focos de la exportación; la primera consulta puede
- * tardar unos segundos porque el backend los descarga de FIRMS.
- */
-export function useRunHotspots(runId: number | null): {
+export interface RunHotspotsResult {
   data: RunHotspotCollection | null
+  /** Aún no hay respuesta para esta corrida. */
   loading: boolean
+  /** Hay datos de la corrida, pero de otro radio: se está consultando el nuevo. */
+  refreshing: boolean
   error: string | null
-} {
-  const [state, setState] = useState<RunHotspotsState>({ runId: null, data: null, error: null })
+}
+
+/**
+ * Puntos de calor FIRMS a menos de bufferKm de una corrida completada, en las horas
+ * de la corrida. Son los mismos de la capa puntos_calor de la exportación con ese
+ * radio; la primera consulta puede tardar unos segundos porque el backend los
+ * descarga de FIRMS. Al cambiar el radio se conservan los datos anteriores hasta
+ * que llegan los nuevos.
+ */
+export function useRunHotspots(runId: number | null, bufferKm: number | null): RunHotspotsResult {
+  const [state, setState] = useState<RunHotspotsState>({
+    runId: null,
+    bufferKm: null,
+    data: null,
+    error: null,
+  })
 
   useEffect(() => {
     if (runId === null) return
     const id = runId
     const controller = new AbortController()
     api
-      .runHotspots(id, controller.signal)
-      .then((data) => setState({ runId: id, data, error: null }))
+      .runHotspots(id, bufferKm, controller.signal)
+      .then((data) => setState({ runId: id, bufferKm, data, error: null }))
       .catch((error: unknown) => {
         if (isAbortError(error)) return
-        setState({ runId: id, data: null, error: errorMessage(error) })
+        setState((s) => ({
+          runId: id,
+          bufferKm,
+          data: s.runId === id ? s.data : null,
+          error: errorMessage(error),
+        }))
       })
     return () => controller.abort()
-  }, [runId])
+  }, [runId, bufferKm])
 
-  // Mientras no llegue la respuesta de esta corrida, está cargando.
-  return state.runId === runId
-    ? { data: state.data, loading: false, error: state.error }
-    : { data: null, loading: runId !== null, error: null }
+  if (state.runId !== runId) {
+    return { data: null, loading: runId !== null, refreshing: false, error: null }
+  }
+  return {
+    data: state.data,
+    loading: false,
+    refreshing: state.bufferKm !== bufferKm,
+    error: state.error,
+  }
 }

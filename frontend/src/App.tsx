@@ -18,6 +18,7 @@ import { HotspotPanel } from "./components/HotspotPanel"
 import { Legend } from "./components/Legend"
 import { MapView, type FocusRequest } from "./components/MapView"
 import { OriginPanel } from "./components/OriginPanel"
+import { RadiusControls, type Radii } from "./components/RadiusControls"
 import { RunForm } from "./components/RunForm"
 import { QuotaIndicator, RunHistory } from "./components/RunHistory"
 import { RunStatusPanel } from "./components/RunStatusPanel"
@@ -28,7 +29,8 @@ import {
   type RailSectionId,
 } from "./components/Sidebar"
 import { StationPanel } from "./components/StationPanel"
-import { EMPTY_HISTORY_QUERY, OVERLAYS } from "./config"
+import { EMPTY_HISTORY_QUERY, OVERLAYS, radiusQuery } from "./config"
+import { useDebounced } from "./hooks/useDebounced"
 import { useHotspots, type HotspotFilters } from "./hooks/useHotspots"
 import { placeLabel, useOriginPlace } from "./hooks/useOriginPlace"
 import { useReloadable } from "./hooks/useReloadable"
@@ -59,6 +61,8 @@ const RUN_BADGE_CLASS: Record<RunStatus, string> = {
   completed: "rail-dot rail-dot-completed",
   failed: "rail-dot rail-dot-failed",
 }
+/** Espera tras mover el radio antes de consultar, para no pedir cada kilómetro. */
+const RADIUS_DEBOUNCE_MS = 400
 const ATTR_HEIGHT_KEY = "airtracker.attrPanelHeight"
 
 function storedAttrHeight(): number | null {
@@ -70,7 +74,7 @@ function storedAttrHeight(): number | null {
   }
 }
 
-/** Filtro de focos con las fechas de la corrida y las fuentes que tienen datos en ellas. */
+/** Filtro de puntos de calor con las fechas de la corrida y las fuentes que tienen datos en ellas. */
 function runPeriodFilters(
   run: Run,
   sources: string[],
@@ -110,6 +114,8 @@ function App() {
   const [resetView, setResetView] = useState(0)
   // Cambia al cerrar una corrida, para que el origen y el formulario vuelvan a empezar.
   const [formKey, setFormKey] = useState(0)
+  // Radios elegidos por el usuario; null: los de la configuración del backend.
+  const [radiiChoice, setRadiiChoice] = useState<Radii | null>(null)
   const [historyQuery, setHistoryQuery] =
     useState<RunHistoryQuery>(EMPTY_HISTORY_QUERY)
   const [historySize, setHistorySize] = useState(HISTORY_PAGE_SIZE)
@@ -129,6 +135,11 @@ function App() {
   const [nodeSelection, setNodeSelection] = useState<{
     runId: number
     node: NodeRef
+  } | null>(null)
+  // Estación cuyos valores están abiertos en la tabla (elegida en el mapa o en la tabla).
+  const [stationSelection, setStationSelection] = useState<{
+    runId: number
+    code: string
   } | null>(null)
   // Filtros de la corrida abierta; al abrir otra corrida vuelven a empezar.
   const [filterState, setFilterState] = useState<{
@@ -180,17 +191,31 @@ function App() {
     setHistorySize(HISTORY_PAGE_SIZE)
   }, [])
 
+  const radii: Radii | null =
+    radiiChoice ??
+    (config
+      ? {
+          hotspotsKm: config.run_buffers.hotspots_km,
+          stationsKm: config.run_buffers.stations_km,
+        }
+      : null)
+  // Se consulta con el radio cuando deja de moverse; se debouncean números, no el objeto.
+  const hotspotsKm = useDebounced(radii?.hotspotsKm ?? null, RADIUS_DEBOUNCE_MS)
+  const stationsKm = useDebounced(radii?.stationsKm ?? null, RADIUS_DEBOUNCE_MS)
+  const exportRadii = radiusQuery(hotspotsKm, stationsKm)
+
   const tracking = useRunTracking(selection?.run.id ?? null)
   const currentRun = tracking.run ?? selection?.run ?? null
   const runStations = useRunStations(
     currentRun?.status === "completed" && tracking.trajectories
       ? currentRun.id
       : null,
+    stationsKm,
   )
-  // Con una corrida completada abierta, la capa de focos muestra su periodo en lugar de los
-  // focos actuales; al cerrarla vuelven los actuales.
+  // Con una corrida completada abierta, la capa de puntos de calor muestra su periodo en
+  // lugar de los actuales; al cerrarla vuelven los actuales.
   const openRunId = currentRun?.status === "completed" ? currentRun.id : null
-  const runHotspots = useRunHotspots(openRunId)
+  const runHotspots = useRunHotspots(openRunId, hotspotsKm)
   const userRunFilters =
     runFilters?.runId === openRunId ? runFilters.filters : null
   const hotspotFilters =
@@ -248,6 +273,25 @@ function App() {
     [loadedRunId],
   )
 
+  const selectedStation =
+    stationSelection?.runId === loadedRunId ? stationSelection.code : null
+  const handleSelectStation = useCallback(
+    (code: string | null) => {
+      if (loadedRunId === null) return
+      setStationSelection(code === null ? null : { runId: loadedRunId, code })
+    },
+    [loadedRunId],
+  )
+  // Desde el mapa, además, se abre la tabla de atributos para mostrar los valores.
+  const handleMapStation = useCallback(
+    (code: string) => {
+      if (loadedRunId === null) return
+      setStationSelection({ runId: loadedRunId, code })
+      setAttributesToggle({ runId: loadedRunId, open: true })
+    },
+    [loadedRunId],
+  )
+
   const trajectoryFilter =
     filterState?.runId === loadedRunId ? filterState.filter : NO_FILTER
   const handleFilterChange = useCallback(
@@ -276,11 +320,12 @@ function App() {
     setOrigin({ lat: run.latitude, lng: run.longitude })
   }
 
-  /** Cierra la corrida: el mapa, el origen, el formulario y los focos vuelven a como al entrar. */
+  /** Cierra la corrida: el mapa, el origen, el formulario y los puntos de calor vuelven a como al entrar. */
   function closeRun() {
     setSelection(null)
     setOrigin(null)
     setNodeSelection(null)
+    setStationSelection(null)
     setFilterState(null)
     setRunFilters(null)
     setAttributesToggle({ runId: null, open: false })
@@ -402,6 +447,24 @@ function App() {
                       runHotspots={runHotspots}
                       onZoom={() => setFitRequest((n) => n + 1)}
                       onClose={closeRun}
+                      radiusControls={
+                        config &&
+                        radii && (
+                          <RadiusControls
+                            config={config}
+                            radii={radii}
+                            onChange={setRadiiChoice}
+                            hotspotsUpdating={
+                              runHotspots.refreshing ||
+                              radii.hotspotsKm !== hotspotsKm
+                            }
+                            stationsUpdating={
+                              runStations.refreshing ||
+                              radii.stationsKm !== stationsKm
+                            }
+                          />
+                        )
+                      }
                     />
                   </section>
                 )}
@@ -422,13 +485,14 @@ function App() {
                     onLoadMore={() =>
                       setHistorySize((n) => n + HISTORY_PAGE_SIZE)
                     }
+                    exportQuery={exportRadii}
                   />
                 </section>
               </SectionCard>
             ),
             hotspots: (
               <SectionCard
-                title="Focos de calor (FIRMS)"
+                title="Puntos de calor (FIRMS)"
                 onClose={() => toggleSection("hotspots")}
               >
                 {config ? (
@@ -484,6 +548,9 @@ function App() {
                   version: stations.version,
                 }
               }
+              runStations={runStations.data}
+              selectedStation={selectedStation}
+              onSelectStation={handleMapStation}
               trajectories={
                 tracking.trajectories && {
                   data: tracking.trajectories,
@@ -510,6 +577,7 @@ function App() {
                 tracking.trajectories?.metadata.meteorology === "forecast"
               }
               runHotspots={runHotspots.data !== null}
+              runStations={runStations.data !== null}
             />
           </div>
           <AttributePanel
@@ -520,6 +588,8 @@ function App() {
               setAttributesToggle({ runId: loadedRunId, open: !attributesOpen })
             }
             stations={runStations}
+            selectedStation={selectedStation}
+            onSelectStation={handleSelectStation}
             selectedNode={selectedNode}
             onSelectNode={handleSelectNode}
             filter={trajectoryFilter}
@@ -532,6 +602,7 @@ function App() {
                   runId={currentRun.id}
                   simulated={currentRun.simulated}
                   measurementsPending={measurementsPending}
+                  exportQuery={exportRadii}
                 />
               )
             }

@@ -183,7 +183,9 @@ def test_lines_and_points_carry_a_readable_name_and_a_join_id(client, completed_
     assert {line["id_tray"] for line in lines} == {f"{pk}-500", f"{pk}-1500"}
     first = next(line for line in lines if line["altura_m"] == 500)
     # Sin límites del DANE cargados, el nombre usa las coordenadas del origen.
-    assert first["nombre"] == f"4.61, -74.08 · retro · 500 m · 2025-02-10 18 UTC · corrida {pk}"
+    assert first["nombre"] == (
+        f"4.61, -74.08 · retrotrayectoria · 500 m · 2025-02-10 18 UTC · corrida {pk}"
+    )
     node = next(p for p in points if p["id_tray"] == f"{pk}-500")
     assert node["nombre"] == first["nombre"]
     assert (node["direccion"], node["duracion_h"], node["meteo"]) == ("backward", 24, "archivo")
@@ -286,32 +288,50 @@ def test_every_format_includes_the_nearby_firms_hotspots(
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         archive.extractall(tmp_path)
         readme = archive.read("LEAME.txt").decode("utf-8")
-    focos = DataSource(str(tmp_path / "focos.shp"), encoding="utf-8")[0]
-    assert len(focos) == 1
-    assert set(HOTSPOT_FIELDS) <= set(focos.fields)
-    assert focos[0].get("fuente") == "VIIRS_SNPP_NRT"
-    assert focos[0].get("fecha_utc") == "2025-02-10T06:30:00Z"
-    assert focos[0].get("fecha_loc") == "2025-02-10T01:30:00-05:00"
-    assert 0 < focos[0].get("dist_km") < 25
-    assert "Capa focos" in readme and "1 focos de calor" in readme
+    hotspots = DataSource(str(tmp_path / "puntos_calor.shp"), encoding="utf-8")[0]
+    assert len(hotspots) == 1
+    assert set(HOTSPOT_FIELDS) <= set(hotspots.fields)
+    assert hotspots[0].get("fuente") == "VIIRS_SNPP_NRT"
+    assert hotspots[0].get("fecha_utc") == "2025-02-10T06:30:00Z"
+    assert hotspots[0].get("fecha_loc") == "2025-02-10T01:30:00-05:00"
+    assert 0 < hotspots[0].get("dist_km") < 25
+    assert "Capa puntos_calor" in readme and "1 puntos de calor a menos de 25 km" in readme
     assert "no implica que el fuego haya" in readme
 
     _, kmz = download(client, completed_run, "kmz")
     with zipfile.ZipFile(io.BytesIO(kmz)) as archive:
         root = ET.fromstring(archive.read("doc.kml"))
     names = [f.find("k:name", KML_NS).text for f in root.findall("k:Document/k:Folder", KML_NS)]
-    assert names[-1] == "Focos de calor (FIRMS)"
+    assert names[-1] == "Puntos de calor (FIRMS)"
 
     _, geo = download(client, completed_run, "geojson")
     collection = json.loads(geo)
     layers = [feature["properties"]["capa"] for feature in collection["features"]]
-    assert layers.count("foco") == 1 and layers.count("trayectoria") == 2
-    assert "1 focos" in collection["metadata"]["focos_estado"]
+    assert layers.count("punto_calor") == 1 and layers.count("trayectoria") == 2
+    assert "1 puntos de calor" in collection["metadata"]["puntos_calor_estado"]
+
+    # Con un radio menor que la distancia del punto (unos 2,2 km), el archivo cambia.
+    response = client.get(
+        f"/api/runs/{completed_run.pk}/export/geojson/", {"hotspots_km": 1, "stations_km": 5}
+    )
+    collection = json.loads(b"".join(response.streaming_content))
+    layers = [feature["properties"]["capa"] for feature in collection["features"]]
+    assert "punto_calor" not in layers
+    assert "0 puntos de calor a menos de 1 km" in collection["metadata"]["puntos_calor_estado"]
+
+
+def test_export_rejects_radius_out_of_range(client, completed_run, settings):
+    settings.RUN_BUFFER_MAX_KM = 100
+
+    response = client.get(f"/api/runs/{completed_run.pk}/export/shp/", {"hotspots_km": 500})
+
+    assert response.status_code == 400
+    assert "hotspots_km" in response.json()
 
 
 def test_export_states_when_firms_is_not_available(client, completed_run):
     _, content = download(client, completed_run, "geojson")
 
     metadata = json.loads(content)["metadata"]
-    assert "FOCOS INCOMPLETOS" in metadata["focos_estado"]
-    assert "FIRMS_MAP_KEY" in metadata["focos_estado"]
+    assert "PUNTOS DE CALOR INCOMPLETOS" in metadata["puntos_calor_estado"]
+    assert "FIRMS_MAP_KEY" in metadata["puntos_calor_estado"]

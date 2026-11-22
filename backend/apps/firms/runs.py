@@ -1,7 +1,8 @@
-"""Focos de calor FIRMS cercanos a una corrida (capa focos de las exportaciones).
+"""Puntos de calor FIRMS cercanos a una corrida (capa puntos_calor de las exportaciones).
 
-- Área: detecciones a menos de FIRMS_RUN_BUFFER_KM de alguna trayectoria de la
-  corrida. Es un criterio espacial de selección, no una relación causal.
+- Área: detecciones a menos de buffer_km de alguna trayectoria de la corrida
+  (FIRMS_RUN_BUFFER_KM por defecto; el usuario lo ajusta hasta RUN_BUFFER_MAX_KM).
+  Es un criterio espacial de selección, no una relación causal.
 - Periodo: las horas que cubre la corrida (run_window), en UTC.
 - Satélites: los de FIRMS_DEFAULT_SOURCES. Para cada uno se usa el procesamiento
   estándar (SP) en los días que FIRMS ya publicó y el casi tiempo real (NRT)
@@ -14,7 +15,7 @@
 import hashlib
 import math
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
@@ -59,6 +60,7 @@ class RunHotspots:
     segments: list[SourceSegment] = field(default_factory=list)
     error: str = ""
     truncated: bool = False
+    buffer_km: float = 0.0
 
     @property
     def sources(self) -> list[str]:
@@ -68,7 +70,7 @@ class RunHotspots:
     def signature(self) -> str:
         """Cambia si cambian las detecciones o el estado; decide si regenerar el archivo."""
         ids = ",".join(str(item.hotspot.pk) for item in self.hotspots)
-        raw = f"{ids}|{self.error}|{self.truncated}"
+        raw = f"{self.buffer_km:g}|{ids}|{self.error}|{self.truncated}"
         return hashlib.sha1(raw.encode()).hexdigest()[:16]
 
 
@@ -194,7 +196,7 @@ def _nearby(
 
 
 def run_hotspots_payload(run: Run, info: RunHotspots) -> dict:
-    """GeoJSON de los focos de la corrida, con las mismas detecciones de la exportación."""
+    """GeoJSON de los puntos de calor de la corrida (las mismas detecciones de la exportación)."""
     features = [
         geojson.feature(
             geojson.point(item.hotspot.longitude, item.hotspot.latitude),
@@ -217,7 +219,7 @@ def run_hotspots_payload(run: Run, info: RunHotspots) -> dict:
         features,
         metadata={
             "run_id": run.pk,
-            "buffer_km": settings.FIRMS_RUN_BUFFER_KM,
+            "buffer_km": info.buffer_km,
             "window_start": geojson.utc_iso(info.window_start),
             "window_end": geojson.utc_iso(info.window_end),
             "sources": info.sources,
@@ -229,19 +231,22 @@ def run_hotspots_payload(run: Run, info: RunHotspots) -> dict:
     )
 
 
-def run_hotspots(run: Run, *, client: FirmsClient | None = None) -> RunHotspots:
-    """Descarga (si hace falta) y devuelve los focos cercanos a la corrida.
+def run_hotspots(
+    run: Run, *, buffer_km: float | None = None, client: FirmsClient | None = None
+) -> RunHotspots:
+    """Descarga (si hace falta) y devuelve los puntos de calor cercanos a la corrida.
 
+    buffer_km: distancia máxima a la trayectoria (FIRMS_RUN_BUFFER_KM si se omite).
     Nunca lanza excepciones por FIRMS: si no responde, el error queda en el
     resultado y la exportación lo informa.
     """
+    buffer_km = settings.FIRMS_RUN_BUFFER_KM if buffer_km is None else buffer_km
     window = run_window(run)
-    empty = RunHotspots(window_start=window[0], window_end=window[1])
+    empty = RunHotspots(window_start=window[0], window_end=window[1], buffer_km=buffer_km)
     if run.status != Run.Status.COMPLETED or window[0] >= window[1]:
         return empty
     if not settings.FIRMS_MAP_KEY:
-        return RunHotspots(*window, error="FIRMS no está configurado (falta FIRMS_MAP_KEY).")
-    buffer_km = settings.FIRMS_RUN_BUFFER_KM
+        return replace(empty, error="FIRMS no está configurado (falta FIRMS_MAP_KEY).")
     area = search_area(run, buffer_km)
     if area is None:
         return empty
@@ -251,11 +256,11 @@ def run_hotspots(run: Run, *, client: FirmsClient | None = None) -> RunHotspots:
         client = client or get_firms_client()
         availability = data_availability(client)
     except FirmsError as exc:
-        return RunHotspots(*window, error=f"No fue posible consultar FIRMS: {exc}")
+        return replace(empty, error=f"No fue posible consultar FIRMS: {exc}")
     segments = plan_sources(satellite_families(), window[0].date(), window[1].date(), availability)
     if not segments:
-        return RunHotspots(
-            *window, error="FIRMS no tiene datos de los satélites configurados en estas fechas."
+        return replace(
+            empty, error="FIRMS no tiene datos de los satélites configurados en estas fechas."
         )
     for segment in segments:
         query = HotspotQuery(area, segment.first_day, segment.last_day, [segment.source])
@@ -270,4 +275,4 @@ def run_hotspots(run: Run, *, client: FirmsClient | None = None) -> RunHotspots:
     error = ""
     if errors:
         error = "Descarga incompleta de FIRMS: " + "; ".join(errors)
-    return RunHotspots(*window, hotspots, segments, error, truncated)
+    return RunHotspots(*window, hotspots, segments, error, truncated, buffer_km)
