@@ -2,11 +2,12 @@ from datetime import timedelta
 from unittest import mock
 
 import pytest
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from apps.core.models import ApiLog
-from apps.hysplit.clients.base import HysplitClientError
+from apps.hysplit.clients.base import HysplitClientError, NoaaJobStatus
 from apps.hysplit.clients.mock import MockHysplitClient
 from apps.hysplit.models import Run
 from apps.hysplit.services import (
@@ -147,6 +148,22 @@ def test_failed_run_reports_error_and_does_not_block_new_requests(mock_mode, enq
     assert "CRASHED" in first.error_message
     mock_mode.HYSPLIT_MOCK_FAILURE_RATE = 0.0
     assert request_run(make_params()).outcome == "created"
+
+
+@pytest.mark.django_db
+def test_expired_run_fails_with_a_clear_message(mock_mode, enqueued):
+    """EXPIRED en NOAA marca error con mensaje claro y no queda calculando."""
+    run = request_run(make_params()).run
+    process_submission(run.pk)
+    run.refresh_from_db()
+    cache.delete(MockHysplitClient._key(run.noaa_uuid))  # La corrida expiró en NOAA.
+
+    assert process_status_check(run.pk) is None  # Terminó: no reprograma más consultas.
+
+    run.refresh_from_db()
+    assert run.status == Run.Status.FAILED
+    assert run.noaa_status == NoaaJobStatus.EXPIRED
+    assert "expiró" in run.error_message
 
 
 @pytest.mark.django_db
