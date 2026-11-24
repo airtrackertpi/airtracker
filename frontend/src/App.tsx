@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { api } from "@/api/endpoints"
 import type {
   Run,
@@ -35,7 +35,7 @@ import { placeLabel, useOriginPlace } from "@/modules/origin/hooks/useOriginPlac
 import { useReloadable } from "@/modules/shared/hooks/useReloadable"
 import { useRunHotspots } from "@/modules/hotspots/hooks/useRunHotspots"
 import { useRunStations } from "@/modules/stations/hooks/useRunStations"
-import { useRunTracking } from "@/modules/status/hooks/useRunTracking"
+import { useRunsTracking } from "@/modules/status/hooks/useRunsTracking"
 import { useStations } from "@/modules/stations/hooks/useStations"
 import { useActiveRun, useAttrOpen, useRunsStore } from "@/modules/status/store"
 import { shiftDate, todayUtc, utcDateOf } from "@/utils/time"
@@ -148,17 +148,38 @@ function App() {
   const stationsKm = useDebounced(radii?.stationsKm ?? null, RADIUS_DEBOUNCE_MS)
   const exportRadii = radiusQuery(hotspotsKm, stationsKm)
 
-  // El estado de la corrida activa llega por el seguimiento; la tienda se mantiene al día.
-  const tracking = useRunTracking(activeId)
+  // El seguimiento sondea todas las corridas pendientes abiertas, más la activa,
+  // para que avancen solas; la tienda se mantiene al día con lo que llega.
+  // Las corridas completadas sin trayectoria en caché siguen en seguimiento hasta
+  // tenerla: si el pedido se aborta o falla, el rearranque o reintento lo repite.
+  const cachedSignature = useRunsStore((state) =>
+    [...state.trajectoryCache.keys()].sort((a, b) => a - b).join(","),
+  )
+  const trackIds = useMemo(() => {
+    const cached = new Set(cachedSignature ? cachedSignature.split(",").map(Number) : [])
+    const ids: number[] = []
+    for (const open of runs) {
+      if (open.run.is_pending) ids.push(open.run.id)
+      else if (open.run.status === "completed" && !cached.has(open.run.id))
+        ids.push(open.run.id)
+    }
+    if (activeId !== null && !ids.includes(activeId)) ids.push(activeId)
+    return ids
+  }, [runs, cachedSignature, activeId])
+  const tracking = useRunsTracking(trackIds)
   useEffect(() => {
-    if (tracking.run) updateRun(tracking.run)
-  }, [tracking.run, updateRun])
-  const currentRun = tracking.run ?? activeEntry?.run ?? null
+    for (const run of Object.values(tracking.runs)) updateRun(run)
+  }, [tracking.runs, updateRun])
+  const currentRun =
+    (activeId !== null ? tracking.runs[activeId] : undefined) ?? activeEntry?.run ?? null
   // Las trayectorias que llegan del seguimiento se conservan en el caché por corrida:
   // al cambiar de corrida activa no se pierden las ya cargadas.
   useEffect(() => {
-    if (tracking.trajectories) rememberTrajectories(tracking.trajectories)
+    for (const trajectories of Object.values(tracking.trajectories))
+      rememberTrajectories(trajectories)
   }, [tracking.trajectories, rememberTrajectories])
+  const trackingError =
+    activeId !== null ? tracking.errors[activeId] ?? null : null
   const hasActiveTrajectories = useRunsStore((state) =>
     activeId !== null ? state.trajectoryCache.has(activeId) : false,
   )
@@ -274,8 +295,8 @@ function App() {
   // Error de cada capa, visible en el icono de su sección.
   const sectionErrors: Partial<Record<RailSectionId, string>> = {}
   // Con la corrida fallada el badge del rail ya marca el error; no duplicarlo.
-  if (tracking.error && currentRun?.status !== "failed")
-    sectionErrors.status = tracking.error
+  if (trackingError && currentRun?.status !== "failed")
+    sectionErrors.status = trackingError
   else if (history.error) sectionErrors.history = history.error
   else if (quota.error) sectionErrors.history = quota.error
   if (hotspots.error) sectionErrors.hotspots = hotspots.error
@@ -362,7 +383,7 @@ function App() {
               >
                 {runs.length > 0 ? (
                   <RunStatusPanel
-                    error={tracking.error}
+                    error={trackingError}
                     runHotspots={runHotspots}
                     onSelect={selectRun}
                     onClose={closeRun}

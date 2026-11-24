@@ -537,7 +537,8 @@ export function AttributePanel({
                 ))}
               </select>
             </label>
-          )}          {ready && actions && <div className="attr-actions">{actions}</div>}
+          )}
+          {ready && actions && <div className="attr-actions">{actions}</div>}
         </div>
       </div>
       {open && (
