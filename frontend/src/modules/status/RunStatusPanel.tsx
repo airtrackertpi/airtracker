@@ -1,10 +1,8 @@
 import type { ReactNode } from 'react'
-import type { RunOutcome } from '@/api/types'
-import { FIRMS_SOURCE_LABELS, FORECAST_NOTICE } from '@/config'
+import { FIRMS_SOURCE_LABELS, FORECAST_NOTICE, runColor } from '@/config'
 import { HELP } from '@/help'
 import type { RunHotspotsResult } from '@/modules/hotspots/hooks/useRunHotspots'
-import type { OpenRun } from './hooks/useOpenRuns'
-import { runColor } from '@/config'
+import { useRunsStore, useTrajectoryDisplays, type OpenRun } from './store'
 import { formatUtc } from '@/utils/time'
 import { InfoTip } from '@/modules/shared/InfoTip'
 
@@ -39,16 +37,8 @@ function RunHotspotsSummary({ data, loading, error }: RunHotspotsResult) {
 }
 
 interface RunStatusPanelProps {
-  /** Corridas abiertas, en el orden en que se abrieron. */
-  runs: OpenRun[]
-  /** Corrida activa: gobierna la tabla de atributos y las capas por corrida. */
-  activeId: number | null
-  /** Corridas abiertas con trayectoria ya cargada (las que se pueden acercar). */
-  trajectoryIds: number[]
-  outcome?: RunOutcome
   /** Error del seguimiento de la corrida activa. */
   error: string | null
-  hasTrajectories: boolean
   runHotspots: RunHotspotsResult
   /** Activa la corrida y centra el mapa en su trayectoria. */
   onZoom: (runId: number) => void
@@ -65,7 +55,13 @@ function RunList({
   trajectoryIds,
   onZoom,
   onClose,
-}: Pick<RunStatusPanelProps, 'runs' | 'activeId' | 'trajectoryIds' | 'onZoom' | 'onClose'>) {
+}: {
+  runs: OpenRun[]
+  activeId: number | null
+  trajectoryIds: number[]
+  onZoom: (runId: number) => void
+  onClose: (runId: number) => void
+}) {
   return (
     <ul className="run-open-list">
       {runs.map((open) => {
@@ -117,19 +113,22 @@ function RunList({
 }
 
 export function RunStatusPanel({
-  runs,
-  activeId,
-  trajectoryIds,
-  outcome,
   error,
-  hasTrajectories,
   runHotspots,
   onZoom,
   onClose,
   radiusControls,
 }: RunStatusPanelProps) {
+  // Las corridas abiertas vienen de la tienda global, no de props.
+  const runs = useRunsStore((state) => state.runs)
+  const activeId = useRunsStore((state) => state.activeId)
+  const trajectoryIds = useTrajectoryDisplays().map((item) => item.runId)
+  const hasTrajectories = useRunsStore((state) =>
+    activeId !== null ? state.trajectoryCache.has(activeId) : false,
+  )
   const active = runs.find((open) => open.run.id === activeId) ?? null
   const run = active?.run ?? null
+  const outcome = active?.outcome
   return (
     <>
       <RunList runs={runs} activeId={activeId} trajectoryIds={trajectoryIds} onZoom={onZoom} onClose={onClose} />

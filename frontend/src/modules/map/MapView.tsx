@@ -1,4 +1,4 @@
-import L, { type LayersControlEvent, type LeafletMouseEvent, type Map as LeafletMap } from 'leaflet'
+import L, { type LayersControlEvent, type LeafletEvent, type LeafletMouseEvent, type Map as LeafletMap } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useEffect, useMemo, useRef } from 'react'
 import {
@@ -14,7 +14,6 @@ import type {
   RunHotspotCollection,
   RunStationCollection,
   StationCollection,
-  TrajectoryCollection,
 } from '@/api/types'
 import { INITIAL_CENTER, INITIAL_ZOOM, OVERLAYS, TILE_ATTRIBUTION, TILE_URL } from '@/config'
 import { HotspotLayer } from '@/modules/hotspots/layers/HotspotLayer'
@@ -22,8 +21,10 @@ import { OriginMarker } from '@/modules/map/layers/OriginMarker'
 import { RunStationLayer } from '@/modules/stations/layers/RunStationLayer'
 import { StationLayer } from '@/modules/stations/layers/StationLayer'
 import { TrajectoryLayer } from '@/modules/map/layers/TrajectoryLayer'
-import { clampBounds, type Bounds, type LatLng } from '@/utils/geo'
+import { clampBounds, type Bounds } from '@/utils/geo'
 import { NO_FILTER, type NodeRef, type TrajectoryFilter } from '@/utils/trajectory'
+import { useRunsStore, useTrajectoryDisplays, type TrajectoryDisplay } from '@/modules/status/store'
+import { useMapStore, type FocusRequest } from '@/modules/map/store'
 
 export interface Versioned<T> {
   data: T
@@ -40,34 +41,32 @@ function boundsOf(map: LeafletMap): Bounds {
   })
 }
 
-interface MapEventsProps {
-  onPickOrigin: (origin: LatLng) => void
-  onBoundsChange: (bounds: Bounds) => void
-  onOverlayToggle: (name: string, active: boolean) => void
-}
-
-function MapEvents({ onPickOrigin, onBoundsChange, onOverlayToggle }: MapEventsProps) {
-  const map = useMapEvents({
-    click: (event: LeafletMouseEvent) =>
-      onPickOrigin({ lat: event.latlng.lat, lng: event.latlng.wrap().lng }),
-    moveend: () => onBoundsChange(boundsOf(map)),
-    overlayadd: (event: LayersControlEvent) => onOverlayToggle(event.name, true),
-    overlayremove: (event: LayersControlEvent) => onOverlayToggle(event.name, false),
-  })
+/** Eventos del mapa: escriben el origen, el área visible y las capas en la tienda. */
+function MapEvents() {
+  // Handlers estables: con getState() no capturan nada del render y Leaflet no
+  // tiene que re-registrar los listeners en cada re-render.
+  const handlers = useMemo(
+    () => ({
+      click: (event: LeafletMouseEvent) =>
+        useMapStore
+          .getState()
+          .pickOrigin({ lat: event.latlng.lat, lng: event.latlng.wrap().lng }),
+      moveend: (event: LeafletEvent) =>
+        useMapStore.getState().setBounds(boundsOf(event.target as LeafletMap)),
+      overlayadd: (event: LayersControlEvent) =>
+        useMapStore.getState().toggleOverlay(event.name, true),
+      overlayremove: (event: LayersControlEvent) =>
+        useMapStore.getState().toggleOverlay(event.name, false),
+    }),
+    [],
+  )
+  const map = useMapEvents(handlers)
 
   useEffect(() => {
-    onBoundsChange(boundsOf(map))
-  }, [map, onBoundsChange])
+    useMapStore.getState().setBounds(boundsOf(map))
+  }, [map])
 
   return null
-}
-
-/** Pedido de centrar el mapa; key cambia en cada pedido. */
-export interface FocusRequest {
-  lat: number
-  lng: number
-  zoom: number
-  key: number
 }
 
 function FlyTo({ request }: { request: FocusRequest }) {
@@ -99,40 +98,15 @@ function ResetView({ request }: { request: number }) {
   return null
 }
 
-interface MapViewProps extends MapEventsProps {
-  origin: LatLng | null
+interface MapViewProps {
   hotspots: Versioned<HotspotCollection> | null
   /** Puntos de calor cercanos a la corrida abierta, en sus horas (los de la exportación). */
   runHotspots: RunHotspotCollection | null
   stations: Versioned<StationCollection> | null
   /** Estaciones a menos del radio elegido de la corrida abierta (las de la tabla). */
   runStations: RunStationCollection | null
-  selectedStation: string | null
-  onSelectStation: (code: string) => void
-  /** Trayectorias de todas las corridas abiertas con trayectorias cargadas. */
-  trajectories: TrajectoryDisplay[]
-  /** Nodo elegido, con la corrida a la que pertenece. */
-  selectedNode: { runId: number; node: NodeRef } | null
-  /** Nodo elegido en el mapa; sabe de qué corrida es. */
-  onSelectNode: (runId: number, node: NodeRef) => void
-  trajectoryFilter: TrajectoryFilter
-  /** Se incrementa para volver a encuadrar la trayectoria a pedido del usuario. */
-  fitRequest: number
-  /** Corrida activa: es la que se centra con "acercar". */
-  activeRunId: number | null
-  /** Se incrementa para volver a la vista inicial (al cerrar una corrida). */
-  resetView: number
-  focus: FocusRequest | null
   /** Cambia cuando cambia el espacio del mapa (por ejemplo, al abrir el panel inferior). */
   layoutKey: string
-}
-
-/** Trayectoria de una corrida abierta lista para dibujarse en el mapa. */
-export interface TrajectoryDisplay {
-  runId: number
-  /** Posición del color de la corrida en RUN_COLORS. */
-  colorIndex: number
-  data: TrajectoryCollection
 }
 
 /**
@@ -213,26 +187,43 @@ function TrajectoryForRun({
 }
 
 export function MapView({
-  origin,
   hotspots,
   runHotspots,
   stations,
   runStations,
-  selectedStation,
-  onSelectStation,
-  trajectories,
-  selectedNode,
-  onSelectNode,
-  trajectoryFilter,
-  fitRequest,
-  activeRunId,
-  resetView,
-  focus,
   layoutKey,
-  onPickOrigin,
-  onBoundsChange,
-  onOverlayToggle,
 }: MapViewProps) {
+  // Origen y encuadres vienen de la tienda global del mapa.
+  const origin = useMapStore((state) => state.origin)
+  const fitRequest = useMapStore((state) => state.fitRequest)
+  const resetRequest = useMapStore((state) => state.resetRequest)
+  const focus = useMapStore((state) => state.focus)
+  // Las corridas abiertas, sus selecciones y sus filtros vienen de la tienda global.
+  const trajectories = useTrajectoryDisplays()
+  const activeRunId = useRunsStore((state) => state.activeId)
+  const selectedNode = useRunsStore((state) =>
+    activeRunId !== null ? state.nodeSelection[activeRunId] ?? null : null,
+  )
+  const selectedStation = useRunsStore((state) =>
+    activeRunId !== null ? state.stationSelection[activeRunId] ?? null : null,
+  )
+  const trajectoryFilter = useRunsStore((state) =>
+    activeRunId !== null ? state.filtersByRun[activeRunId] ?? NO_FILTER : NO_FILTER,
+  )
+  // Un punto de trayectoria de una corrida la activa, la deja seleccionada y abre
+  // la tabla de atributos; una estación elegida en el mapa también la abre.
+  const handleSelectNode = (runId: number, node: NodeRef) => {
+    const store = useRunsStore.getState()
+    store.activate(runId)
+    store.selectNode(runId, node)
+    store.setAttrOpen(runId, true)
+  }
+  const handleSelectStation = (code: string) => {
+    const store = useRunsStore.getState()
+    if (store.activeId === null) return
+    store.selectStation(store.activeId, code)
+    store.setAttrOpen(store.activeId, true)
+  }
   return (
     <MapContainer center={INITIAL_CENTER} zoom={INITIAL_ZOOM} preferCanvas className="map">
       <LayersControl position="topright">
@@ -266,7 +257,7 @@ export function MapView({
               <RunStationLayer
                 data={runStations}
                 selectedCode={selectedStation}
-                onSelect={onSelectStation}
+                onSelect={handleSelectStation}
               />
             )}
           </LayerGroup>
@@ -279,10 +270,8 @@ export function MapView({
                 item={item}
                 // El filtro gobierna la corrida activa; las demás se ven completas.
                 filter={item.runId === activeRunId ? trajectoryFilter : NO_FILTER}
-                selectedNode={
-                  item.runId === selectedNode?.runId ? selectedNode.node : null
-                }
-                onSelectNode={onSelectNode}
+                selectedNode={item.runId === activeRunId ? selectedNode : null}
+                onSelectNode={handleSelectNode}
               />
             ))}
           </LayerGroup>
@@ -291,15 +280,11 @@ export function MapView({
       {origin && <OriginMarker origin={origin} />}
       {focus && <FlyTo key={focus.key} request={focus} />}
       <InvalidateSize layoutKey={layoutKey} />
-      <ResetView request={resetView} />
+      <ResetView request={resetRequest} />
       {trajectories.length > 0 && (
         <FitToTrajectory items={trajectories} fitRequest={fitRequest} activeId={activeRunId} />
       )}
-      <MapEvents
-        onPickOrigin={onPickOrigin}
-        onBoundsChange={onBoundsChange}
-        onOverlayToggle={onOverlayToggle}
-      />
+      <MapEvents />
     </MapContainer>
   )
 }

@@ -1,12 +1,11 @@
-import type { AppConfig } from '@/api/types'
 import { FIRMS_SOURCE_LABELS } from '@/config'
 import type { HotspotFilters, HotspotState } from '@/modules/hotspots/hooks/useHotspots'
 import { todayUtc } from '@/utils/time'
 import { HELP } from '@/help'
 import { InfoTip } from '@/modules/shared/InfoTip'
+import { useConfig } from '@/modules/config/store'
 
 interface HotspotPanelProps {
-  config: AppConfig
   filters: HotspotFilters
   onChange: (filters: HotspotFilters) => void
   state: HotspotState
@@ -41,14 +40,16 @@ function HotspotStatus({ state, enabled }: { state: HotspotState; enabled: boole
 }
 
 export function HotspotPanel({
-  config,
   filters,
   onChange,
   state,
   enabled,
   runId = null,
 }: HotspotPanelProps) {
+  // La configuración del backend viene de la tienda global.
+  const config = useConfig()
   const today = todayUtc()
+  if (!config) return null
 
   function toggleSource(source: string, checked: boolean) {
     const sources = checked

@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { Paginated, Quota, Run, RunHistoryQuery } from '@/api/types'
-import { EMPTY_HISTORY_QUERY } from '@/config'
+import { EMPTY_HISTORY_QUERY, runColor } from '@/config'
+import { useRunsStore } from '@/modules/status/store'
 import { ExportFormatLinks } from '@/modules/shared/ExportLinks'
 import { formatColombia, formatUtc } from '@/utils/time'
 
@@ -14,11 +16,6 @@ function isQueryActive(query: RunHistoryQuery): boolean {
 interface RunHistoryProps {
   page: Paginated<Run> | null
   error: string | null
-  selectedId: number | null
-  /** Ids de las corridas ya abiertas: no se pueden abrir de nuevo. */
-  openIds: number[]
-  /** Color de cada corrida abierta (RUN_COLORS), por id; undefined si no está abierta. */
-  colorOf: (id: number) => string | undefined
   onSelect: (run: Run) => void
   /** Máximo de corridas en una exportación combinada (configuración del servidor). */
   maxExportRuns: number
@@ -154,9 +151,6 @@ function placeOf(run: Run): string {
 export function RunHistory({
   page,
   error,
-  selectedId,
-  openIds,
-  colorOf,
   onSelect,
   maxExportRuns,
   query,
@@ -164,6 +158,17 @@ export function RunHistory({
   onLoadMore,
   exportQuery,
 }: RunHistoryProps) {
+  // Las corridas abiertas y la activa vienen de la tienda global.
+  const activeId = useRunsStore((state) => state.activeId)
+  const runs = useRunsStore((state) => state.runs)
+  const openIds = useRunsStore(
+    useShallow((state) => state.runs.map((open) => open.run.id)),
+  )
+  /** Color de la corrida abierta con ese id; undefined si no está abierta. */
+  const colorOf = useMemo(() => {
+    const byId = new Map(runs.map((open) => [open.run.id, runColor(open.colorIndex)]))
+    return (id: number) => byId.get(id)
+  }, [runs])
   const [checked, setChecked] = useState<number[]>([])
   const filtered = isQueryActive(query)
 
@@ -205,7 +210,7 @@ export function RunHistory({
             const open = openIds.includes(run.id)
             const color = colorOf(run.id)
             return (
-              <li key={run.id} className={run.id === selectedId ? 'selected' : undefined}>
+              <li key={run.id} className={run.id === activeId ? 'selected' : undefined}>
                 <input
                   type="checkbox"
                   className="run-check"

@@ -8,6 +8,7 @@ import {
   type RefObject,
   type ReactNode,
 } from 'react'
+import { useShallow } from 'zustand/react/shallow'
 import type { Point } from 'geojson'
 import type {
   DivisionRef,
@@ -18,15 +19,13 @@ import type {
 } from '@/api/types'
 import { FORECAST_NOTICE, runColor, trajectoryColor, trajectoryDash } from '@/config'
 import { HELP } from '@/help'
-import type { OpenRun } from '@/modules/status/hooks/useOpenRuns'
-import { formatCoordinates, formatNumber } from '@/utils/popup'
-import { formatColombia, formatUtc } from '@/utils/time'
 import {
   filtersNodes,
   heightVisible,
   nodeMatches,
   nodesByHeight,
   sameNode,
+  NO_FILTER,
   type NodeRef,
   type TrajectoryFilter,
   type TrajectoryNode,
@@ -35,31 +34,15 @@ import { InfoTip } from '@/modules/shared/InfoTip'
 import { NearbyStations } from '@/modules/stations/NearbyStations'
 import { TrajectoryFilters } from './TrajectoryFilters'
 import { VerticalProfile } from './VerticalProfile'
+import { useActiveRun, useAttrOpen, useRunsStore } from '@/modules/status/store'
+import { formatCoordinates, formatNumber } from '@/utils/popup'
+import { formatColombia, formatUtc } from '@/utils/time'
 
 interface AttributePanelProps {
-  run: Run | null
-  trajectories: TrajectoryCollection | null
-  open: boolean
-  onToggle: () => void
-  /** Corridas abiertas completadas, para el selector de la tabla. */
-  openRuns: OpenRun[]
-  /** Corrida activa (la que muestra la tabla). */
-  activeRunId: number | null
-  /** Cambia la corrida activa desde el selector. */
-  onSelectRun: (runId: number) => void
   /** Botones de exportación (se muestran en la barra del panel). */
   actions?: ReactNode
   /** Estaciones SISAIRE cercanas a la corrida, con sus mediciones. */
   stations: { data: RunStationCollection | null; error: string | null; refreshing: boolean }
-  /** Estación cuyos valores se muestran (elegida aquí o en el mapa). */
-  selectedStation: string | null
-  onSelectStation: (code: string | null) => void
-  /** Nodo elegido en el mapa, el perfil vertical o la tabla de puntos. */
-  selectedNode: NodeRef | null
-  onSelectNode: (node: NodeRef) => void
-  /** Filtros de la corrida (mapa, perfil y tabla de puntos). */
-  filter: TrajectoryFilter
-  onFilterChange: (filter: TrajectoryFilter) => void
   /** Altura elegida por el usuario (px); null: la altura por defecto. */
   height: number | null
   onResize: (height: number | null) => void
@@ -467,29 +450,43 @@ function Profile({
 }
 
 export function AttributePanel({
-  run,
-  trajectories,
-  open,
-  onToggle,
-  openRuns,
-  activeRunId,
-  onSelectRun,
   actions,
   stations,
-  selectedStation,
-  onSelectStation,
-  selectedNode,
-  onSelectNode,
-  filter,
-  onFilterChange,
   height,
   onResize,
 }: AttributePanelProps) {
+  // La corrida activa y sus selecciones vienen de la tienda global.
+  const activeEntry = useActiveRun()
+  const run = activeEntry?.run ?? null
+  const activeRunId = activeEntry?.run.id ?? null
+  const trajectories = useRunsStore((state) =>
+    activeRunId !== null ? state.trajectoryCache.get(activeRunId) ?? null : null,
+  )
+  const open = useAttrOpen()
+  const completedRuns = useRunsStore(
+    useShallow((state) => state.runs.filter((entry) => entry.run.status === 'completed')),
+  )
+  const selectedStation = useRunsStore((state) =>
+    activeRunId !== null ? state.stationSelection[activeRunId] ?? null : null,
+  )
+  const selectedNode = useRunsStore((state) =>
+    activeRunId !== null ? state.nodeSelection[activeRunId] ?? null : null,
+  )
+  const filter = useRunsStore((state) =>
+    activeRunId !== null ? state.filtersByRun[activeRunId] ?? NO_FILTER : NO_FILTER,
+  )
+  // Métodos estables de la tienda.
+  const activateRun = useRunsStore((state) => state.activate)
+  const selectNode = useRunsStore((state) => state.selectNode)
+  const selectStation = useRunsStore((state) => state.selectStation)
+  const setFilter = useRunsStore((state) => state.setFilter)
+  const setAttrOpen = useRunsStore((state) => state.setAttrOpen)
+
   const panelRef = useRef<HTMLElement>(null)
   const ready = run !== null && trajectories !== null && trajectories.metadata.run_id === run.id
   const heights = run ? [...run.heights_m].sort((a, b) => a - b) : []
   // Posición del color de la corrida activa (el mismo con el que se dibuja en el mapa).
-  const colorIndex = openRuns.find((open) => open.run.id === run?.id)?.colorIndex ?? 0
+  const colorIndex = activeEntry?.colorIndex ?? 0
   const nodes = useMemo(
     () => (trajectories ? nodesByHeight(trajectories) : new Map<number, TrajectoryNode[]>()),
     [trajectories],
@@ -509,28 +506,35 @@ export function AttributePanel({
     >
       {open && <ResizeHandle panel={panelRef} height={height} onResize={onResize} />}
       <div className="attr-bar">
-        <button type="button" className="attr-toggle" aria-expanded={open} onClick={onToggle}>
+        <button
+          type="button"
+          className="attr-toggle"
+          aria-expanded={open}
+          onClick={() => {
+            if (activeRunId !== null) setAttrOpen(activeRunId, !open)
+          }}
+        >
           <span className="chevron" aria-hidden="true">
             ▲
           </span>
           Tabla de atributos
           <span className="badge attr-badge">{badge}</span>
         </button>
-        {openRuns.length > 0 && (
+        {completedRuns.length > 0 && (
           <label className="attr-run-select">
             <span className="label-text">Corrida activa</span>
             <span className="run-color" style={{ background: runColor(colorIndex) }} aria-hidden="true" />
             <select
               value={activeRunId ?? ''}
-              onChange={(event) => onSelectRun(Number(event.target.value))}
+              onChange={(event) => activateRun(Number(event.target.value))}
             >
               {/* Con la activa en cola o calculando no está en la lista: se muestra su estado. */}
-              {!openRuns.some((open) => open.run.id === activeRunId) && run && (
+              {!completedRuns.some((open) => open.run.id === activeRunId) && run && (
                 <option value={run.id} disabled>
                   #{run.id} · {run.status_display}
                 </option>
               )}
-              {openRuns.map((open) => (
+              {completedRuns.map((open) => (
                 <option key={open.run.id} value={open.run.id}>
                   #{open.run.id} · {open.run.direction === 'backward' ? 'Retrotrayectoria' : 'Trayectoria'} ·{' '}
                   {open.run.duration_hours} h
@@ -558,7 +562,9 @@ export function AttributePanel({
                 heights={heights}
                 colorIndex={colorIndex}
                 selectedNode={selectedNode}
-                onSelectNode={onSelectNode}
+                onSelectNode={(node) => {
+                  if (activeRunId !== null) selectNode(activeRunId, node)
+                }}
                 filter={filter}
               />
               <div className="attr-columns">
@@ -583,7 +589,7 @@ export function AttributePanel({
                 colorIndex={colorIndex}
                 boundariesLoaded={trajectories.metadata.summary.boundaries_loaded}
                 filter={filter}
-                onChange={onFilterChange}
+                onChange={(next) => { if (activeRunId !== null) setFilter(activeRunId, next) }}
               />
               <h3>
                 Puntos de la trayectoria{' '}
@@ -595,7 +601,9 @@ export function AttributePanel({
                 heights={heights}
                 colorIndex={colorIndex}
                 selectedNode={selectedNode}
-                onSelectNode={onSelectNode}
+                onSelectNode={(node) => {
+                  if (activeRunId !== null) selectNode(activeRunId, node)
+                }}
                 filter={filter}
               />
               <h3>
@@ -608,7 +616,7 @@ export function AttributePanel({
                 error={stations.error}
                 refreshing={stations.refreshing}
                 selectedCode={selectedStation}
-                onSelect={onSelectStation}
+                onSelect={(code) => { if (activeRunId !== null) selectStation(activeRunId, code) }}
               />
             </>
           ) : (

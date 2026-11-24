@@ -1,24 +1,26 @@
 import { useState, type FormEvent } from 'react'
 import { ApiError, errorMessage } from '@/api/client'
 import { api } from '@/api/endpoints'
-import type { AppConfig, Direction, RunRequestResponse } from '@/api/types'
+import type { Direction, RunRequestResponse } from '@/api/types'
 import { HELP } from '@/help'
 import type { LatLng } from '@/utils/geo'
 import { formatCoordinates } from '@/utils/popup'
 import { formatColombia, shiftDate, todayUtc, utcDateTime } from '@/utils/time'
 import { InfoTip } from '@/modules/shared/InfoTip'
+import { useConfig } from '@/modules/config/store'
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
 
 interface RunFormProps {
-  config: AppConfig
   origin: LatLng | null
   /** Municipio del origen, si se conoce. */
   originLabel: string | null
   onSubmitted: (response: RunRequestResponse) => void
 }
 
-export function RunForm({ config, origin, originLabel, onSubmitted }: RunFormProps) {
+export function RunForm({ origin, originLabel, onSubmitted }: RunFormProps) {
+  // La configuración del backend viene de la tienda global.
+  const config = useConfig()
   const [date, setDate] = useState(() => shiftDate(todayUtc(), -7))
   const [hour, setHour] = useState(12)
   const [direction, setDirection] = useState<Direction>('backward')
@@ -29,6 +31,7 @@ export function RunForm({ config, origin, originLabel, onSubmitted }: RunFormPro
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
+  if (!config) return null
   const maxHeights = config.hysplit.max_heights
 
   async function submit(event: FormEvent) {

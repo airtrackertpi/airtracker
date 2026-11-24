@@ -1,5 +1,6 @@
 import { trajectoryColor, trajectoryDash } from '@/config'
 import { HELP } from '@/help'
+import { useActiveRun, useRunsStore } from '@/modules/status/store'
 
 /** Muestra de línea con el mismo color y patrón que la trayectoria en el mapa. */
 function LineSwatch({ color, dash }: { color: string; dash?: string }) {
@@ -11,10 +12,6 @@ function LineSwatch({ color, dash }: { color: string; dash?: string }) {
 }
 
 interface LegendProps {
-  heights: number[]
-  /** Posición del color de la corrida activa en RUN_COLORS (el tono distingue la altura). */
-  colorIndex?: number
-  forecast?: boolean
   /** Hay una corrida abierta con su capa de puntos de calor cercanos. */
   runHotspots?: boolean
   /** Hay una corrida abierta con su capa de estaciones cercanas. */
@@ -22,12 +19,21 @@ interface LegendProps {
 }
 
 export function Legend({
-  heights,
-  colorIndex = 0,
-  forecast = false,
   runHotspots = false,
   runStations = false,
 }: LegendProps) {
+  // Alturas y color de la corrida activa, de la tienda global.
+  const activeEntry = useActiveRun()
+  const activeRunId = activeEntry?.run.id ?? null
+  const activeTrajectories = useRunsStore((state) =>
+    activeRunId !== null ? state.trajectoryCache.get(activeRunId) ?? null : null,
+  )
+  const heights =
+    activeEntry && activeTrajectories
+      ? [...activeEntry.run.heights_m].sort((a, b) => a - b)
+      : []
+  const colorIndex = activeEntry?.colorIndex ?? 0
+  const forecast = activeTrajectories?.metadata.meteorology === 'forecast'
   return (
     <div className="map-legend" aria-label="Leyenda del mapa">
       <div className="legend-item">

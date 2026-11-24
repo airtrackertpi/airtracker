@@ -1,11 +1,6 @@
-import type { AppConfig } from '@/api/types'
 import { HELP } from '@/help'
+import { useConfig, useConfigStore, useRadii } from '@/modules/config/store'
 import { InfoTip } from '@/modules/shared/InfoTip'
-
-export interface Radii {
-  hotspotsKm: number
-  stationsKm: number
-}
 
 interface RadiusFieldProps {
   id: string
@@ -61,9 +56,6 @@ function RadiusField({ id, label, value, min, max, updating, onChange }: RadiusF
 }
 
 interface RadiusControlsProps {
-  config: AppConfig
-  radii: Radii
-  onChange: (radii: Radii) => void
   hotspotsUpdating: boolean
   stationsUpdating: boolean
 }
@@ -71,14 +63,16 @@ interface RadiusControlsProps {
 /**
  * Radio de búsqueda alrededor de la trayectoria para los puntos de calor y las
  * estaciones SISAIRE. Cambia el mapa, la tabla de atributos y las exportaciones.
+ * La configuración y los radios elegidos vienen de la tienda global.
  */
 export function RadiusControls({
-  config,
-  radii,
-  onChange,
   hotspotsUpdating,
   stationsUpdating,
 }: RadiusControlsProps) {
+  const config = useConfig()
+  const radii = useRadii()
+  const setRadii = useConfigStore((state) => state.setRadii)
+  if (!config || !radii) return null
   const { min_km: min, max_km: max, hotspots_km: hotspotsDefault, stations_km: stationsDefault } =
     config.run_buffers
   const isDefault = radii.hotspotsKm === hotspotsDefault && radii.stationsKm === stationsDefault
@@ -94,7 +88,7 @@ export function RadiusControls({
         min={min}
         max={max}
         updating={hotspotsUpdating}
-        onChange={(hotspotsKm) => onChange({ ...radii, hotspotsKm })}
+        onChange={(hotspotsKm) => setRadii({ ...radii, hotspotsKm })}
       />
       <RadiusField
         id="radius-stations"
@@ -103,13 +97,13 @@ export function RadiusControls({
         min={min}
         max={max}
         updating={stationsUpdating}
-        onChange={(stationsKm) => onChange({ ...radii, stationsKm })}
+        onChange={(stationsKm) => setRadii({ ...radii, stationsKm })}
       />
       {!isDefault && (
         <button
           type="button"
           className="link-button"
-          onClick={() => onChange({ hotspotsKm: hotspotsDefault, stationsKm: stationsDefault })}
+          onClick={() => setRadii(null)}
         >
           Volver a {hotspotsDefault === stationsDefault ? `${hotspotsDefault} km` : 'los valores por defecto'}
         </button>
