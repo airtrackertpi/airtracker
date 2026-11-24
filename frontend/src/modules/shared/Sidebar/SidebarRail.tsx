@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { AlertIcon, HotspotIcon, OriginIcon, ResultsIcon, RunIcon, StationIcon } from './icons'
+import { AlertIcon, HistoryIcon, HotspotIcon, OriginIcon, RunIcon, StationIcon, StatusIcon } from './icons'
 import { SECTIONS } from './sections'
 import type { RailSectionId } from './sections'
 
@@ -15,7 +15,8 @@ interface SidebarRailProps {
 const ICONS: Record<RailSectionId, ReactNode> = {
   origin: <OriginIcon />,
   run: <RunIcon />,
-  results: <ResultsIcon />,
+  status: <StatusIcon />,
+  history: <HistoryIcon />,
   hotspots: <HotspotIcon />,
   stations: <StationIcon />,
 }

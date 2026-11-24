@@ -18,13 +18,19 @@ export function RunIcon() {
   )
 }
 
-export function ResultsIcon() {
+export function StatusIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-      <path d="M3 20h18" />
-      <path d="M6 20v-7" />
-      <path d="M12 20V5" />
-      <path d="M18 20v-4" />
+      <path d="M3 12h4l3 7 4-14 3 7h4" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+export function HistoryIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3.5 2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
 }

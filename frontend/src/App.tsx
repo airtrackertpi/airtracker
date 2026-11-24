@@ -222,7 +222,7 @@ function App() {
       message: response.message,
     })
     // El envío salta a resultados, donde se vigila la corrida.
-    setOpenSection("results")
+    setOpenSection("status")
   }
 
   function handleOpen(run: Run) {
@@ -270,9 +270,9 @@ function App() {
   const sectionErrors: Partial<Record<RailSectionId, string>> = {}
   // Con la corrida fallada el badge del rail ya marca el error; no duplicarlo.
   if (tracking.error && currentRun?.status !== "failed")
-    sectionErrors.results = tracking.error
-  else if (history.error) sectionErrors.results = history.error
-  else if (quota.error) sectionErrors.results = quota.error
+    sectionErrors.status = tracking.error
+  else if (history.error) sectionErrors.history = history.error
+  else if (quota.error) sectionErrors.history = quota.error
   if (hotspots.error) sectionErrors.hotspots = hotspots.error
   if (stations.error) sectionErrors.stations = stations.error
 
@@ -294,7 +294,7 @@ function App() {
             )
           }
           badges={{
-            results: currentRun && (
+            status: currentRun && (
               <span
                 className={RUN_BADGE_CLASS[currentRun.status]}
                 role="img"
@@ -343,60 +343,68 @@ function App() {
                 )}
               </SectionCard>
             ),
-            results: (
+            status: (
               <SectionCard
-                title="Resultados"
-                onClose={() => toggleSection("results")}
+                title={
+                  <>
+                    Estado de la corrida{" "}
+                    <InfoTip label="estados de la corrida">
+                      {HELP.runStatus}
+                    </InfoTip>
+                  </>
+                }
+                onClose={() => toggleSection("status")}
               >
-                {runs.length > 0 && (
-                  <section className="panel">
-                    <h2>
-                      Estado de la corrida{" "}
-                      <InfoTip label="estados de la corrida">
-                        {HELP.runStatus}
-                      </InfoTip>
-                    </h2>
-                    <RunStatusPanel
-                      error={tracking.error}
-                      runHotspots={runHotspots}
-                      onZoom={zoomRun}
-                      onClose={closeRun}
-                      radiusControls={
-                        radii && (
-                          <RadiusControls
-                            hotspotsUpdating={
-                              runHotspots.refreshing ||
-                              radii.hotspotsKm !== hotspotsKm
-                            }
-                            stationsUpdating={
-                              runStations.refreshing ||
-                              radii.stationsKm !== stationsKm
-                            }
-                          />
-                        )
-                      }
-                    />
-                  </section>
+                {runs.length > 0 ? (
+                  <RunStatusPanel
+                    error={tracking.error}
+                    runHotspots={runHotspots}
+                    onZoom={zoomRun}
+                    onClose={closeRun}
+                    radiusControls={
+                      radii && (
+                        <RadiusControls
+                          hotspotsUpdating={
+                            runHotspots.refreshing ||
+                            radii.hotspotsKm !== hotspotsKm
+                          }
+                          stationsUpdating={
+                            runStations.refreshing ||
+                            radii.stationsKm !== stationsKm
+                          }
+                        />
+                      )
+                    }
+                  />
+                ) : (
+                  <p className="hint">
+                    Ninguna corrida abierta. Calcule una nueva en "Corrida HYSPLIT" o abra una
+                    completada del histórico.
+                  </p>
                 )}
-                <section className="panel">
-                  <h2>
+              </SectionCard>
+            ),
+            history: (
+              <SectionCard
+                title={
+                  <>
                     Histórico y cuota{" "}
                     <InfoTip label="cuota de NOAA">{HELP.quota}</InfoTip>
-                  </h2>
-                  <QuotaIndicator quota={quota.data} />
-                  <RunHistory
-                    page={history.data}
-                    error={history.error}
-                    onSelect={handleOpen}
-                    maxExportRuns={config?.exports.max_runs ?? 20}
-                    query={historyQuery}
-                    onQueryChange={handleHistoryQuery}
-                    onLoadMore={() =>
-                      setHistorySize((n) => n + HISTORY_PAGE_SIZE)
-                    }
-                    exportQuery={exportRadii}
-                  />
-                </section>
+                  </>
+                }
+                onClose={() => toggleSection("history")}
+              >
+                <QuotaIndicator quota={quota.data} />
+                <RunHistory
+                  page={history.data}
+                  error={history.error}
+                  onSelect={handleOpen}
+                  maxExportRuns={config?.exports.max_runs ?? 20}
+                  query={historyQuery}
+                  onQueryChange={handleHistoryQuery}
+                  onLoadMore={() => setHistorySize((n) => n + HISTORY_PAGE_SIZE)}
+                  exportQuery={exportRadii}
+                />
               </SectionCard>
             ),
             hotspots: (
