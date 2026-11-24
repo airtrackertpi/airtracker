@@ -1,4 +1,4 @@
-import type { RunHistoryQuery } from './api/types'
+import type { RunHistoryQuery } from '@/api/types'
 
 const DEFAULT_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
 const DEFAULT_TILE_ATTRIBUTION =

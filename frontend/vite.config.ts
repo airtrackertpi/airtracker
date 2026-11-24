@@ -1,4 +1,5 @@
 import react from '@vitejs/plugin-react'
+import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 
 // En Docker sobre Windows los cambios de archivos no generan eventos del
@@ -12,6 +13,12 @@ const hmrClientPort = process.env.VITE_HMR_CLIENT_PORT
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
+  // Alias de importación: @/ apunta a src/ (igual que paths en tsconfig.app.json).
+  resolve: {
+    alias: {
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
   server: {
     watch: usePolling ? { usePolling: true, interval: 300 } : undefined,
     hmr: hmrClientPort ? { clientPort: hmrClientPort } : undefined,

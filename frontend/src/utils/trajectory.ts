@@ -1,5 +1,5 @@
 import type { Point } from 'geojson'
-import type { TrajectoryCollection, TrajectoryNodeProperties } from '../api/types'
+import type { TrajectoryCollection, TrajectoryNodeProperties } from '@/api/types'
 
 /** Identifica un nodo dentro de una corrida. */
 export interface NodeRef {

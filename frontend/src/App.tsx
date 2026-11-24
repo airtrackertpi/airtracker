@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { errorMessage, isAbortError } from "./api/client"
-import { api } from "./api/endpoints"
+import { errorMessage, isAbortError } from "@/api/client"
+import { api } from "@/api/endpoints"
 import type {
   AppConfig,
   Run,
@@ -8,44 +8,44 @@ import type {
   RunRequestResponse,
   RunStatus,
   TrajectoryCollection,
-} from "./api/types"
-import { AttributePanel } from "./components/AttributePanel"
-import { ExportLinks } from "./components/ExportLinks"
-import { InfoTip } from "./components/InfoTip"
+} from "@/api/types"
+import { AttributePanel } from "@/modules/attributes/AttributePanel"
+import { ExportLinks } from "@/modules/shared/ExportLinks"
+import { InfoTip } from "@/modules/shared/InfoTip"
 import { HELP } from "./help"
-import { Disclaimer, Header } from "./components/Header"
-import { HotspotPanel } from "./components/HotspotPanel"
-import { Legend } from "./components/Legend"
-import { MapView, type FocusRequest, type TrajectoryDisplay } from "./components/MapView"
-import { OriginPanel } from "./components/OriginPanel"
-import { RadiusControls, type Radii } from "./components/RadiusControls"
-import { RunForm } from "./components/RunForm"
-import { QuotaIndicator, RunHistory } from "./components/RunHistory"
-import { RunStatusPanel } from "./components/RunStatusPanel"
+import { Disclaimer, Header } from "@/modules/shared/Header"
+import { HotspotPanel } from "@/modules/hotspots/HotspotPanel"
+import { Legend } from "@/modules/map/Legend"
+import { MapView, type FocusRequest, type TrajectoryDisplay } from "@/modules/map/MapView"
+import { OriginPanel } from "@/modules/origin/OriginPanel"
+import { RadiusControls, type Radii } from "@/modules/status/RadiusControls"
+import { RunForm } from "@/modules/run/RunForm"
+import { QuotaIndicator, RunHistory } from "@/modules/history/RunHistory"
+import { RunStatusPanel } from "@/modules/status/RunStatusPanel"
 import {
   Sidebar,
   SectionCard,
   useRailSection,
   type RailSectionId,
-} from "./components/Sidebar"
-import { StationPanel } from "./components/StationPanel"
+} from "@/modules/shared/Sidebar/index"
+import { StationPanel } from "@/modules/stations/StationPanel"
 import { EMPTY_HISTORY_QUERY, OVERLAYS, radiusQuery, runColor } from "./config"
-import { useDebounced } from "./hooks/useDebounced"
-import { useHotspots, type HotspotFilters } from "./hooks/useHotspots"
-import { placeLabel, useOriginPlace } from "./hooks/useOriginPlace"
-import { useOpenRuns } from "./hooks/useOpenRuns"
-import { useReloadable } from "./hooks/useReloadable"
-import { useRunHotspots } from "./hooks/useRunHotspots"
-import { useRunStations } from "./hooks/useRunStations"
-import { useRunTracking } from "./hooks/useRunTracking"
-import { useStations } from "./hooks/useStations"
-import type { Bounds, LatLng } from "./utils/geo"
-import { shiftDate, todayUtc, utcDateOf } from "./utils/time"
+import { useDebounced } from "@/modules/shared/hooks/useDebounced"
+import { useHotspots, type HotspotFilters } from "@/modules/hotspots/hooks/useHotspots"
+import { placeLabel, useOriginPlace } from "@/modules/origin/hooks/useOriginPlace"
+import { useOpenRuns } from "@/modules/status/hooks/useOpenRuns"
+import { useReloadable } from "@/modules/shared/hooks/useReloadable"
+import { useRunHotspots } from "@/modules/hotspots/hooks/useRunHotspots"
+import { useRunStations } from "@/modules/stations/hooks/useRunStations"
+import { useRunTracking } from "@/modules/status/hooks/useRunTracking"
+import { useStations } from "@/modules/stations/hooks/useStations"
+import type { Bounds, LatLng } from "@/utils/geo"
+import { shiftDate, todayUtc, utcDateOf } from "@/utils/time"
 import {
   NO_FILTER,
   type NodeRef,
   type TrajectoryFilter,
-} from "./utils/trajectory"
+} from "@/utils/trajectory"
 
 /** Corridas por página del histórico; "cargar más" suma otra página. */
 const HISTORY_PAGE_SIZE = 20

@@ -105,6 +105,7 @@ La lógica de negocio solo conoce las interfaces. Cambiar de mock a real no debe
 
 - Identificadores de código en inglés; textos de interfaz, documentación y mensajes de commit en español.
 - Python: PEP 8, type hints, pruebas con pytest. Frontend: TypeScript estricto.
+- El frontend organiza `src/modules/` en una carpeta por sección de la interfaz: `origin` (ubicación de origen), `run` (corrida HYSPLIT), `status` (estado de la corrida), `history` (histórico y cuota), `hotspots` (puntos de calor FIRMS), `stations` (estaciones SISAIRE), `attributes` (tabla de atributos), `map` (mapa y leyenda) y `shared` (comunes). Cada sección lleva subcarpetas `hooks/` y `layers/` cuando tiene piezas de ese tipo. Imports con el alias `@/` (apunta a `src/`, configurado en `tsconfig.app.json` y `vite.config.ts`) para todo lo que cruza carpetas; `./` solo dentro de la misma carpeta.
 - Coordenadas y exportaciones en WGS 84 (EPSG:4326).
 - Variables de entorno para toda configuración y secreto (`.env` fuera del repositorio; mantener `.env.example`). Nunca subir claves (HYSPLIT, FIRMS) al repositorio.
 - Cambios pequeños y commits frecuentes; no agregar dependencias sin justificarlas.
