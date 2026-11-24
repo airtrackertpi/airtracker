@@ -37,7 +37,9 @@ export const HELP = {
   runStatus:
     'En cola: esperando turno en NOAA. Calculando: HYSPLIT está corriendo. Completada: ' +
     'resultados guardados y disponibles en caché. Error: NOAA o la lectura de resultados ' +
-    'falló; puede volver a solicitarla.',
+    'falló; puede volver a solicitarla. Puede haber varias corridas abiertas a la vez: ' +
+    'cada una con su color, la activa gobierna la tabla de atributos y las capas por ' +
+    'corrida, y "acercar" activa la corrida y centra el mapa en su trayectoria.',
   quota:
     'NOAA permite 250 llamadas por día, contadas en hora del Este de EE. UU.; cada envío, ' +
     'consulta de estado y descarga cuenta. Se reserva una parte para terminar las corridas en ' +

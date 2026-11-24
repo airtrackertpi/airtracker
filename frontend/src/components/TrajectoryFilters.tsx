@@ -11,6 +11,8 @@ import {
 interface TrajectoryFiltersProps {
   heights: number[]
   nodes: Map<number, TrajectoryNode[]>
+  /** Posición del color de la corrida en RUN_COLORS (para las muestras de línea). */
+  colorIndex: number
   boundariesLoaded: boolean
   filter: TrajectoryFilter
   onChange: (filter: TrajectoryFilter) => void
@@ -26,6 +28,7 @@ function parseHour(text: string): number | null {
 export function TrajectoryFilters({
   heights,
   nodes,
+  colorIndex,
   boundariesLoaded,
   filter,
   onChange,
@@ -80,7 +83,7 @@ export function TrajectoryFilters({
                     x2="17"
                     y1="3"
                     y2="3"
-                    stroke={trajectoryColor(heights, h)}
+                    stroke={trajectoryColor(colorIndex, heights, h)}
                     strokeWidth="3"
                     strokeDasharray={trajectoryDash(heights, h)?.replace(/\d+/g, (n) =>
                       String(Number(n) / 2),

@@ -11,23 +11,40 @@ export const TILE_ATTRIBUTION = import.meta.env.VITE_TILE_ATTRIBUTION || DEFAULT
 export const INITIAL_CENTER: [number, number] = [4.5, -74.0]
 export const INITIAL_ZOOM = 6
 
-/** Colores por altura, en el orden que usa HYSPLIT en sus gráficos (rojo, azul, verde). */
-export const TRAJECTORY_COLORS = ['#c92a2a', '#1971c2', '#2b8a3e']
+/** Trazos por altura (continua, guiones, puntos), segunda codificación junto al tono. */
+export const TRAJECTORY_DASHES: (string | undefined)[] = [undefined, '10 6', '2 6']
 
 /**
- * Patrón de línea por altura (continua, guiones, puntos). Es una segunda
- * codificación además del color: el rojo y el verde de HYSPLIT se confunden con
- * daltonismo (deuteranopía).
+ * Color base de cada corrida abierta, por orden de apertura. Se eligieron tonos
+ * distinguibles entre sí y con el daltonismo (Open Colors), y de alto contraste
+ * sobre el fondo oscuro del mapa. Dentro de cada corrida el tono (claro, medio,
+ * oscuro) distingue la altura.
  */
-export const TRAJECTORY_DASHES: (string | undefined)[] = [undefined, '10 6', '2 6']
+export const RUN_COLORS = [
+  ['#ff8787', '#fa5252', '#c92a2a'], // rojo
+  ['#74c0fc', '#339af0', '#1864ab'], // azul
+  ['#69db7c', '#40c057', '#2b8a3e'], // verde
+  ['#d0bfff', '#9775fa', '#6741d9'], // violeta
+  ['#ffc078', '#ff922b', '#e8590c'], // naranja
+  ['#66d9e8', '#22b8cf', '#0c8599'], // turquesa
+]
 
 function heightIndex(heights: number[], height: number): number {
   return Math.max(0, heights.indexOf(height))
 }
 
-/** Color de una altura según su posición entre las alturas (ordenadas) de la corrida. */
-export function trajectoryColor(heights: number[], height: number): string {
-  return TRAJECTORY_COLORS[heightIndex(heights, height) % TRAJECTORY_COLORS.length]
+/** Color base de la corrida según su orden de apertura (para muestras de color). */
+export function runColor(runIndex: number): string {
+  return RUN_COLORS[runIndex % RUN_COLORS.length][1]
+}
+
+/**
+ * Color de una trayectoria: el tono dentro del color de la corrida depende de la
+ * altura (claro, medio, oscuro); el trazo (ver trajectoryDash) es otra codificación.
+ */
+export function trajectoryColor(runIndex: number, heights: number[], height: number): string {
+  const tones = RUN_COLORS[runIndex % RUN_COLORS.length]
+  return tones[heightIndex(heights, height) % tones.length]
 }
 
 /** Patrón de línea (stroke-dasharray) de una altura; undefined es línea continua. */

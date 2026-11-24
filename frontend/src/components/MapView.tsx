@@ -1,6 +1,6 @@
 import L, { type LayersControlEvent, type LeafletMouseEvent, type Map as LeafletMap } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
-import { useEffect } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import {
   LayerGroup,
   LayersControl,
@@ -23,7 +23,7 @@ import { RunStationLayer } from '../layers/RunStationLayer'
 import { StationLayer } from '../layers/StationLayer'
 import { TrajectoryLayer } from '../layers/TrajectoryLayer'
 import { clampBounds, type Bounds, type LatLng } from '../utils/geo'
-import type { NodeRef, TrajectoryFilter } from '../utils/trajectory'
+import { NO_FILTER, type NodeRef, type TrajectoryFilter } from '../utils/trajectory'
 
 export interface Versioned<T> {
   data: T
@@ -99,16 +99,6 @@ function ResetView({ request }: { request: number }) {
   return null
 }
 
-/** Encuadra el mapa en la trayectoria cada vez que cambia trigger. */
-function FitToTrajectory({ data, trigger }: { data: TrajectoryCollection; trigger: string }) {
-  const map = useMap()
-  useEffect(() => {
-    const bounds = L.geoJSON(data).getBounds()
-    if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 9 })
-  }, [map, data, trigger])
-  return null
-}
-
 interface MapViewProps extends MapEventsProps {
   origin: LatLng | null
   hotspots: Versioned<HotspotCollection> | null
@@ -119,18 +109,107 @@ interface MapViewProps extends MapEventsProps {
   runStations: RunStationCollection | null
   selectedStation: string | null
   onSelectStation: (code: string) => void
-  trajectories: Versioned<TrajectoryCollection> | null
-  trajectoryHeights: number[]
-  selectedNode: NodeRef | null
-  onSelectNode: (node: NodeRef) => void
+  /** Trayectorias de todas las corridas abiertas con trayectorias cargadas. */
+  trajectories: TrajectoryDisplay[]
+  /** Nodo elegido, con la corrida a la que pertenece. */
+  selectedNode: { runId: number; node: NodeRef } | null
+  /** Nodo elegido en el mapa; sabe de qué corrida es. */
+  onSelectNode: (runId: number, node: NodeRef) => void
   trajectoryFilter: TrajectoryFilter
   /** Se incrementa para volver a encuadrar la trayectoria a pedido del usuario. */
   fitRequest: number
+  /** Corrida activa: es la que se centra con "acercar". */
+  activeRunId: number | null
   /** Se incrementa para volver a la vista inicial (al cerrar una corrida). */
   resetView: number
   focus: FocusRequest | null
   /** Cambia cuando cambia el espacio del mapa (por ejemplo, al abrir el panel inferior). */
   layoutKey: string
+}
+
+/** Trayectoria de una corrida abierta lista para dibujarse en el mapa. */
+export interface TrajectoryDisplay {
+  runId: number
+  /** Posición del color de la corrida en RUN_COLORS. */
+  colorIndex: number
+  data: TrajectoryCollection
+}
+
+/**
+ * Encuadra la trayectoria de una corrida: cuando llega un objeto de trayectorias
+ * nuevo (al abrir o calcular) y cuando el usuario pide "acercar" sobre una corrida
+ * de la lista.
+ */
+function FitToTrajectory({
+  items,
+  fitRequest,
+  activeId,
+}: {
+  items: TrajectoryDisplay[]
+  fitRequest: number
+  activeId: number | null
+}) {
+  const map = useMap()
+  // La frescura se marca por identidad del objeto de datos: reabrir una corrida
+  // cerrada vuelve a entregar un objeto nuevo y el mapa se centra en él otra vez.
+  const seen = useRef(new WeakSet<object>())
+  const lastFit = useRef('')
+  useEffect(() => {
+    function fitTo(item: TrajectoryDisplay) {
+      const bounds = L.geoJSON(item.data).getBounds()
+      if (bounds.isValid()) map.fitBounds(bounds, { padding: [40, 40], maxZoom: 9 })
+    }
+    // Trayectoria nueva (corrida abierta, cálculo terminado o reabierta): se centra.
+    const fresh = items.find((item) => !seen.current.has(item.data))
+    for (const item of items) seen.current.add(item.data)
+    if (fresh) {
+      fitTo(fresh)
+      lastFit.current = `load-${fresh.runId}`
+      return
+    }
+    // "Acercar" de la lista de estado: se centra la corrida activa.
+    if (fitRequest > 0 && activeId !== null) {
+      const trigger = `zoom-${activeId}-${fitRequest}`
+      const target = items.find((item) => item.runId === activeId)
+      if (lastFit.current !== trigger && target) {
+        fitTo(target)
+        lastFit.current = trigger
+      }
+    }
+  }, [map, items, fitRequest, activeId])
+  return null
+}
+
+/** Capa de trayectoria de una corrida abierta: sus alturas y su filtro, no los de la activa. */
+function TrajectoryForRun({
+  item,
+  selectedNode,
+  onSelectNode,
+  filter,
+}: {
+  item: TrajectoryDisplay
+  selectedNode: NodeRef | null
+  onSelectNode: (runId: number, node: NodeRef) => void
+  filter: TrajectoryFilter
+}) {
+  const heights = useMemo(
+    () =>
+      [...item.data.metadata.summary.trajectories]
+        .map((t) => t.height_m)
+        .sort((a, b) => a - b),
+    [item.data],
+  )
+  return (
+    <TrajectoryLayer
+      data={item.data}
+      runIndex={item.colorIndex}
+      heights={heights}
+      version={item.runId}
+      selectedNode={selectedNode}
+      onSelectNode={(node) => onSelectNode(item.runId, node)}
+      filter={filter}
+    />
+  )
 }
 
 export function MapView({
@@ -142,11 +221,11 @@ export function MapView({
   selectedStation,
   onSelectStation,
   trajectories,
-  trajectoryHeights,
   selectedNode,
   onSelectNode,
   trajectoryFilter,
   fitRequest,
+  activeRunId,
   resetView,
   focus,
   layoutKey,
@@ -194,16 +273,18 @@ export function MapView({
         </LayersControl.Overlay>
         <LayersControl.Overlay checked name={OVERLAYS.trajectories}>
           <LayerGroup>
-            {trajectories && (
-              <TrajectoryLayer
-                data={trajectories.data}
-                heights={trajectoryHeights}
-                version={trajectories.version}
-                selectedNode={selectedNode}
+            {trajectories.map((item) => (
+              <TrajectoryForRun
+                key={item.runId}
+                item={item}
+                // El filtro gobierna la corrida activa; las demás se ven completas.
+                filter={item.runId === activeRunId ? trajectoryFilter : NO_FILTER}
+                selectedNode={
+                  item.runId === selectedNode?.runId ? selectedNode.node : null
+                }
                 onSelectNode={onSelectNode}
-                filter={trajectoryFilter}
               />
-            )}
+            ))}
           </LayerGroup>
         </LayersControl.Overlay>
       </LayersControl>
@@ -211,11 +292,8 @@ export function MapView({
       {focus && <FlyTo key={focus.key} request={focus} />}
       <InvalidateSize layoutKey={layoutKey} />
       <ResetView request={resetView} />
-      {trajectories && (
-        <FitToTrajectory
-          data={trajectories.data}
-          trigger={`${trajectories.version}-${fitRequest}`}
-        />
+      {trajectories.length > 0 && (
+        <FitToTrajectory items={trajectories} fitRequest={fitRequest} activeId={activeRunId} />
       )}
       <MapEvents
         onPickOrigin={onPickOrigin}

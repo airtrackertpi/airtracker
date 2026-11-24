@@ -1,13 +1,13 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { errorMessage, isAbortError } from "./api/client"
 import { api } from "./api/endpoints"
 import type {
   AppConfig,
   Run,
   RunHistoryQuery,
-  RunOutcome,
   RunRequestResponse,
   RunStatus,
+  TrajectoryCollection,
 } from "./api/types"
 import { AttributePanel } from "./components/AttributePanel"
 import { ExportLinks } from "./components/ExportLinks"
@@ -16,7 +16,7 @@ import { HELP } from "./help"
 import { Disclaimer, Header } from "./components/Header"
 import { HotspotPanel } from "./components/HotspotPanel"
 import { Legend } from "./components/Legend"
-import { MapView, type FocusRequest } from "./components/MapView"
+import { MapView, type FocusRequest, type TrajectoryDisplay } from "./components/MapView"
 import { OriginPanel } from "./components/OriginPanel"
 import { RadiusControls, type Radii } from "./components/RadiusControls"
 import { RunForm } from "./components/RunForm"
@@ -29,10 +29,11 @@ import {
   type RailSectionId,
 } from "./components/Sidebar"
 import { StationPanel } from "./components/StationPanel"
-import { EMPTY_HISTORY_QUERY, OVERLAYS, radiusQuery } from "./config"
+import { EMPTY_HISTORY_QUERY, OVERLAYS, radiusQuery, runColor } from "./config"
 import { useDebounced } from "./hooks/useDebounced"
 import { useHotspots, type HotspotFilters } from "./hooks/useHotspots"
 import { placeLabel, useOriginPlace } from "./hooks/useOriginPlace"
+import { useOpenRuns } from "./hooks/useOpenRuns"
 import { useReloadable } from "./hooks/useReloadable"
 import { useRunHotspots } from "./hooks/useRunHotspots"
 import { useRunStations } from "./hooks/useRunStations"
@@ -45,12 +46,6 @@ import {
   type NodeRef,
   type TrajectoryFilter,
 } from "./utils/trajectory"
-
-interface Selection {
-  run: Run
-  outcome?: RunOutcome
-  message?: string
-}
 
 /** Corridas por página del histórico; "cargar más" suma otra página. */
 const HISTORY_PAGE_SIZE = 20
@@ -105,14 +100,15 @@ function App() {
     end: todayUtc(),
     sources: [],
   }))
-  const [runFilters, setRunFilters] = useState<{
-    runId: number
-    filters: HotspotFilters
-  } | null>(null)
-  const [selection, setSelection] = useState<Selection | null>(null)
+  const [runFiltersByRun, setRunFiltersByRun] = useState<Record<number, HotspotFilters>>({})
+  // Corridas abiertas a la vez, con una activa; abrir agrega, no reemplaza.
+  const openRuns = useOpenRuns()
+  // Métodos del hook; son estables y se usan en callbacks y efectos.
+  const { open: openRun, update: updateRun, activate: activateRun, close: closeRunEntry, isOpen: isRunOpen } =
+    openRuns
   const [fitRequest, setFitRequest] = useState(0)
   const [resetView, setResetView] = useState(0)
-  // Cambia al cerrar una corrida, para que el origen y el formulario vuelvan a empezar.
+  // Cambia al cerrar la última corrida, para que el origen y el formulario vuelvan a empezar.
   const [formKey, setFormKey] = useState(0)
   // Radios elegidos por el usuario; null: los de la configuración del backend.
   const [radiiChoice, setRadiiChoice] = useState<Radii | null>(null)
@@ -120,32 +116,25 @@ function App() {
     useState<RunHistoryQuery>(EMPTY_HISTORY_QUERY)
   const [historySize, setHistorySize] = useState(HISTORY_PAGE_SIZE)
   const [attrHeight, setAttrHeight] = useState<number | null>(storedAttrHeight)
+  // Trayectorias ya cargadas de las corridas abiertas, por id: al cambiar de corrida
+  // activa no se vuelven a pedir ni se pierden las de las demás.
+  const [trajectoryBase, setTrajectoryBase] = useState<Map<number, TrajectoryCollection>>(
+    () => new Map(),
+  )
   const {
     open: openSection,
     setOpen: setOpenSection,
     toggle: toggleSection,
   } = useRailSection()
   const [focus, setFocus] = useState<FocusRequest | null>(null)
-  // Última decisión del usuario sobre el panel de atributos, y para qué corrida.
-  const [attributesToggle, setAttributesToggle] = useState<{
-    runId: number | null
-    open: boolean
-  }>({ runId: null, open: false })
-  // Nodo elegido en el mapa, el perfil vertical o la tabla de puntos (de una corrida).
-  const [nodeSelection, setNodeSelection] = useState<{
-    runId: number
-    node: NodeRef
-  } | null>(null)
-  // Estación cuyos valores están abiertos en la tabla (elegida en el mapa o en la tabla).
-  const [stationSelection, setStationSelection] = useState<{
-    runId: number
-    code: string
-  } | null>(null)
-  // Filtros de la corrida abierta; al abrir otra corrida vuelven a empezar.
-  const [filterState, setFilterState] = useState<{
-    runId: number
-    filter: TrajectoryFilter
-  } | null>(null)
+  // Decisión del usuario sobre el panel de atributos, por corrida.
+  const [attrOpenByRun, setAttrOpenByRun] = useState<Record<number, boolean>>({})
+  // Nodo elegido en el mapa, el perfil vertical o la tabla de puntos, por corrida.
+  const [nodeSelection, setNodeSelection] = useState<Record<number, NodeRef>>({})
+  // Estación cuyos valores están abiertos en la tabla, por corrida.
+  const [stationSelection, setStationSelection] = useState<Record<number, string>>({})
+  // Filtros de cada corrida; se conservan al volver a ella.
+  const [filtersByRun, setFiltersByRun] = useState<Record<number, TrajectoryFilter>>({})
 
   useEffect(() => {
     const controller = new AbortController()
@@ -204,20 +193,38 @@ function App() {
   const stationsKm = useDebounced(radii?.stationsKm ?? null, RADIUS_DEBOUNCE_MS)
   const exportRadii = radiusQuery(hotspotsKm, stationsKm)
 
-  const tracking = useRunTracking(selection?.run.id ?? null)
-  const currentRun = tracking.run ?? selection?.run ?? null
+  // El estado de la corrida activa llega por el seguimiento; la lista se mantiene al día.
+  const activeId = openRuns.activeId
+  const activeEntry = openRuns.active
+  const tracking = useRunTracking(activeId)
+  useEffect(() => {
+    if (tracking.run) updateRun(tracking.run)
+  }, [tracking.run, updateRun])
+  const currentRun = tracking.run ?? activeEntry?.run ?? null
+  // Las trayectorias que llegan del seguimiento se conservan en el caché por corrida:
+  // al cambiar de corrida activa no se pierden las ya cargadas.
+  useEffect(() => {
+    const trajectories = tracking.trajectories
+    if (!trajectories) return
+    setTrajectoryBase((current) => {
+      if (current.get(trajectories.metadata.run_id) === trajectories) return current
+      const next = new Map(current)
+      next.set(trajectories.metadata.run_id, trajectories)
+      return next
+    })
+  }, [tracking.trajectories])
   const runStations = useRunStations(
-    currentRun?.status === "completed" && tracking.trajectories
+    currentRun?.status === "completed" && trajectoryBase.has(currentRun.id)
       ? currentRun.id
       : null,
     stationsKm,
   )
-  // Con una corrida completada abierta, la capa de puntos de calor muestra su periodo en
-  // lugar de los actuales; al cerrarla vuelven los actuales.
+  // Con una corrida completada activa, la capa de puntos de calor muestra su periodo en
+  // lugar de los actuales; sin corrida activa vuelven los actuales.
   const openRunId = currentRun?.status === "completed" ? currentRun.id : null
   const runHotspots = useRunHotspots(openRunId, hotspotsKm)
   const userRunFilters =
-    runFilters?.runId === openRunId ? runFilters.filters : null
+    openRunId !== null ? runFiltersByRun[openRunId] ?? null : null
   const hotspotFilters =
     openRunId !== null && currentRun
       ? (userRunFilters ??
@@ -228,7 +235,8 @@ function App() {
         ))
       : liveFilters
   const setHotspotFilters = (next: HotspotFilters) => {
-    if (openRunId !== null) setRunFilters({ runId: openRunId, filters: next })
+    if (openRunId !== null)
+      setRunFiltersByRun((current) => ({ ...current, [openRunId]: next }))
     else setLiveFilters(next)
   }
   // Mientras se averiguan las fuentes de la corrida no se consulta con las equivocadas.
@@ -256,58 +264,97 @@ function App() {
     }
   }, [runStatus, reloadHistory, reloadQuota])
 
-  // El panel de atributos se abre solo cuando llegan las trayectorias de una
-  // corrida nueva; después respeta lo que elija el usuario.
-  const loadedRunId = tracking.trajectories?.metadata.run_id ?? null
+  // Trayectorias listas para el mapa: una por cada corrida abierta con datos.
+  const trajectoryDisplays: TrajectoryDisplay[] = useMemo(
+    () =>
+      openRuns.runs.flatMap((open) => {
+        const data = trajectoryBase.get(open.run.id)
+        return data ? [{ runId: open.run.id, colorIndex: open.colorIndex, data }] : []
+      }),
+    [openRuns.runs, trajectoryBase],
+  )
+  const trajectoryIds = trajectoryDisplays.map((item) => item.runId)
+
+  // Trayectoria y nodo de la corrida activa (la que muestra la tabla de atributos).
+  const activeTrajectories =
+    activeId !== null ? trajectoryBase.get(activeId) ?? null : null
+
+  // El panel de atributos se abre solo cuando la corrida activa tiene trayectorias
+  // nuevas; después respeta lo que elija el usuario, por corrida.
   const attributesOpen =
-    loadedRunId !== null && loadedRunId !== attributesToggle.runId
-      ? true
-      : attributesToggle.open
+    activeId !== null
+      ? attrOpenByRun[activeId] ?? (activeTrajectories !== null)
+      : false
 
   const selectedNode =
-    nodeSelection?.runId === loadedRunId ? nodeSelection.node : null
+    activeId !== null ? nodeSelection[activeId] ?? null : null
   const handleSelectNode = useCallback(
     (node: NodeRef) => {
-      if (loadedRunId !== null) setNodeSelection({ runId: loadedRunId, node })
+      if (activeId === null) return
+      setNodeSelection((current) => ({ ...current, [activeId]: node }))
     },
-    [loadedRunId],
+    [activeId],
+  )
+  // Un punto de trayectoria de otra corrida la vuelve activa, cambia a ella la tabla
+  // de atributos y deja el punto seleccionado.
+  const handleMapNode = useCallback(
+    (runId: number, node: NodeRef) => {
+      activateRun(runId)
+      setNodeSelection((current) => ({ ...current, [runId]: node }))
+      setAttrOpenByRun((current) => ({ ...current, [runId]: true }))
+    },
+    [activateRun],
   )
 
   const selectedStation =
-    stationSelection?.runId === loadedRunId ? stationSelection.code : null
+    activeId !== null ? stationSelection[activeId] ?? null : null
   const handleSelectStation = useCallback(
     (code: string | null) => {
-      if (loadedRunId === null) return
-      setStationSelection(code === null ? null : { runId: loadedRunId, code })
+      if (activeId === null) return
+      setStationSelection((current) => {
+        const next = { ...current }
+        if (code === null) delete next[activeId]
+        else next[activeId] = code
+        return next
+      })
     },
-    [loadedRunId],
+    [activeId],
   )
   // Desde el mapa, además, se abre la tabla de atributos para mostrar los valores.
   const handleMapStation = useCallback(
     (code: string) => {
-      if (loadedRunId === null) return
-      setStationSelection({ runId: loadedRunId, code })
-      setAttributesToggle({ runId: loadedRunId, open: true })
+      if (activeId === null) return
+      setStationSelection((current) => ({ ...current, [activeId]: code }))
+      setAttrOpenByRun((current) => ({ ...current, [activeId]: true }))
     },
-    [loadedRunId],
+    [activeId],
   )
 
   const trajectoryFilter =
-    filterState?.runId === loadedRunId ? filterState.filter : NO_FILTER
+    activeId !== null ? filtersByRun[activeId] ?? NO_FILTER : NO_FILTER
   const handleFilterChange = useCallback(
     (filter: TrajectoryFilter) => {
-      if (loadedRunId !== null) setFilterState({ runId: loadedRunId, filter })
+      if (activeId !== null) setFiltersByRun((current) => ({ ...current, [activeId]: filter }))
     },
-    [loadedRunId],
+    [activeId],
   )
 
   const handleOverlayToggle = useCallback((name: string, active: boolean) => {
     setOverlays((current) => ({ ...current, [name]: active }))
   }, [])
 
+  /** Color de la corrida abierta con ese id, para las filas del histórico. */
+  const colorOfRun = useCallback(
+    (id: number) => {
+      const entry = openRuns.runs.find((open) => open.run.id === id)
+      return entry ? runColor(entry.colorIndex) : undefined
+    },
+    [openRuns.runs],
+  )
+
   function handleSubmitted(response: RunRequestResponse) {
-    setSelection({
-      run: response.run,
+    // Se agrega a las abiertas (o se actualiza, si ya estaba) y queda activa.
+    openRun(response.run, {
       outcome: response.outcome,
       message: response.message,
     })
@@ -316,22 +363,50 @@ function App() {
   }
 
   function handleOpen(run: Run) {
-    setSelection({ run })
+    if (isRunOpen(run.id)) {
+      activateRun(run.id)
+      return
+    }
+    openRun(run)
     setOrigin({ lat: run.latitude, lng: run.longitude })
   }
 
-  /** Cierra la corrida: el mapa, el origen, el formulario y los puntos de calor vuelven a como al entrar. */
-  function closeRun() {
-    setSelection(null)
-    setOrigin(null)
-    setNodeSelection(null)
-    setStationSelection(null)
-    setFilterState(null)
-    setRunFilters(null)
-    setAttributesToggle({ runId: null, open: false })
-    setFocus(null)
-    setFormKey((n) => n + 1)
-    setResetView((n) => n + 1)
+  /** Activa la corrida y centra el mapa en su trayectoria ("acercar" de la lista). */
+  function zoomRun(id: number) {
+    activateRun(id)
+    setFitRequest((n) => n + 1)
+  }
+
+  /**
+   * Cierra una corrida: desaparece del mapa y del selector; las demás siguen abiertas.
+   * Si era la activa, ninguna queda activa hasta elegir otra; si era la última, la
+   * vista vuelve a como al entrar a la aplicación.
+   */
+  function closeRun(id: number) {
+    const wasLast = openRuns.runs.length === 1
+    closeRunEntry(id)
+    setTrajectoryBase((current) => {
+      const next = new Map(current)
+      next.delete(id)
+      return next
+    })
+    /** Función que olvida la corrida en un mapa de selecciones por corrida. */
+    function forget<T>(selection: Record<number, T>): Record<number, T> {
+      const next = { ...selection }
+      delete next[id]
+      return next
+    }
+    setNodeSelection(forget)
+    setStationSelection(forget)
+    setFiltersByRun(forget)
+    setRunFiltersByRun(forget)
+    setAttrOpenByRun(forget)
+    if (wasLast) {
+      setOrigin(null)
+      setFocus(null)
+      setFormKey((n) => n + 1)
+      setResetView((n) => n + 1)
+    }
   }
 
   function handleAttrResize(height: number | null) {
@@ -430,7 +505,7 @@ function App() {
                 title="Resultados"
                 onClose={() => toggleSection("results")}
               >
-                {currentRun && (
+                {openRuns.runs.length > 0 && (
                   <section className="panel">
                     <h2>
                       Estado de la corrida{" "}
@@ -439,13 +514,14 @@ function App() {
                       </InfoTip>
                     </h2>
                     <RunStatusPanel
-                      run={currentRun}
-                      outcome={selection?.outcome}
-                      message={selection?.message}
+                      runs={openRuns.runs}
+                      activeId={openRuns.activeId}
+                      trajectoryIds={trajectoryIds}
+                      outcome={activeEntry?.outcome}
                       error={tracking.error}
-                      hasTrajectories={tracking.trajectories !== null}
+                      hasTrajectories={activeTrajectories !== null}
                       runHotspots={runHotspots}
-                      onZoom={() => setFitRequest((n) => n + 1)}
+                      onZoom={zoomRun}
                       onClose={closeRun}
                       radiusControls={
                         config &&
@@ -477,7 +553,9 @@ function App() {
                   <RunHistory
                     page={history.data}
                     error={history.error}
-                    selectedId={currentRun?.id ?? null}
+                    selectedId={openRuns.activeId}
+                    openIds={openRuns.runs.map((open) => open.run.id)}
+                    colorOf={colorOfRun}
                     onSelect={handleOpen}
                     maxExportRuns={config?.exports.max_runs ?? 20}
                     query={historyQuery}
@@ -551,15 +629,14 @@ function App() {
               runStations={runStations.data}
               selectedStation={selectedStation}
               onSelectStation={handleMapStation}
-              trajectories={
-                tracking.trajectories && {
-                  data: tracking.trajectories,
-                  version: tracking.trajectories.metadata.run_id,
-                }
+              trajectories={trajectoryDisplays}
+              activeRunId={openRuns.activeId}
+              selectedNode={
+                activeId !== null && selectedNode
+                  ? { runId: activeId, node: selectedNode }
+                  : null
               }
-              trajectoryHeights={trajectoryHeights}
-              selectedNode={selectedNode}
-              onSelectNode={handleSelectNode}
+              onSelectNode={handleMapNode}
               trajectoryFilter={trajectoryFilter}
               fitRequest={fitRequest}
               resetView={resetView}
@@ -572,21 +649,27 @@ function App() {
               onOverlayToggle={handleOverlayToggle}
             />
             <Legend
-              heights={tracking.trajectories ? trajectoryHeights : []}
-              forecast={
-                tracking.trajectories?.metadata.meteorology === "forecast"
-              }
+              heights={activeTrajectories ? trajectoryHeights : []}
+              colorIndex={activeEntry?.colorIndex ?? 0}
+              forecast={activeTrajectories?.metadata.meteorology === "forecast"}
               runHotspots={runHotspots.data !== null}
               runStations={runStations.data !== null}
             />
           </div>
           <AttributePanel
             run={currentRun}
-            trajectories={tracking.trajectories}
+            trajectories={activeTrajectories}
             open={attributesOpen}
-            onToggle={() =>
-              setAttributesToggle({ runId: loadedRunId, open: !attributesOpen })
-            }
+            onToggle={() => {
+              if (activeId !== null)
+                setAttrOpenByRun((current) => ({
+                  ...current,
+                  [activeId]: !attributesOpen,
+                }))
+            }}
+            openRuns={openRuns.runs.filter((open) => open.run.status === "completed")}
+            activeRunId={openRuns.activeId}
+            onSelectRun={openRuns.activate}
             stations={runStations}
             selectedStation={selectedStation}
             onSelectStation={handleSelectStation}

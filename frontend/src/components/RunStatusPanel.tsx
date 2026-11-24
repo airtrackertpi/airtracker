@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react'
-import type { Run, RunOutcome } from '../api/types'
+import type { RunOutcome } from '../api/types'
 import { FIRMS_SOURCE_LABELS, FORECAST_NOTICE } from '../config'
 import { HELP } from '../help'
 import type { RunHotspotsResult } from '../hooks/useRunHotspots'
+import type { OpenRun } from '../hooks/useOpenRuns'
+import { runColor } from '../config'
 import { formatUtc } from '../utils/time'
 import { InfoTip } from './InfoTip'
 
@@ -37,23 +39,88 @@ function RunHotspotsSummary({ data, loading, error }: RunHotspotsResult) {
 }
 
 interface RunStatusPanelProps {
-  run: Run
+  /** Corridas abiertas, en el orden en que se abrieron. */
+  runs: OpenRun[]
+  /** Corrida activa: gobierna la tabla de atributos y las capas por corrida. */
+  activeId: number | null
+  /** Corridas abiertas con trayectoria ya cargada (las que se pueden acercar). */
+  trajectoryIds: number[]
   outcome?: RunOutcome
-  message?: string
+  /** Error del seguimiento de la corrida activa. */
   error: string | null
   hasTrajectories: boolean
   runHotspots: RunHotspotsResult
-  onZoom: () => void
-  /** Cierra la corrida y deja el mapa como al entrar, listo para una corrida nueva. */
-  onClose: () => void
-  /** Controles del radio de puntos de calor y estaciones (con la corrida completada). */
+  /** Activa la corrida y centra el mapa en su trayectoria. */
+  onZoom: (runId: number) => void
+  /** Cierra solo esa corrida; las demás siguen abiertas. */
+  onClose: (runId: number) => void
+  /** Controles del radio de puntos de calor y estaciones (con la corrida activa completada). */
   radiusControls?: ReactNode
 }
 
+/** Lista de corridas abiertas con acercar y cerrar por cada una. */
+function RunList({
+  runs,
+  activeId,
+  trajectoryIds,
+  onZoom,
+  onClose,
+}: Pick<RunStatusPanelProps, 'runs' | 'activeId' | 'trajectoryIds' | 'onZoom' | 'onClose'>) {
+  return (
+    <ul className="run-open-list">
+      {runs.map((open) => {
+        const active = open.run.id === activeId
+        return (
+          <li key={open.run.id} className={active ? 'active' : undefined}>
+            <span className="run-open-summary">
+              <span className="run-color" style={{ background: runColor(open.colorIndex) }} aria-hidden="true" />
+              <span>
+                #{open.run.id} · {open.run.direction === 'backward' ? 'Retrotrayectoria' : 'Trayectoria'} ·{' '}
+                {open.run.duration_hours} h
+                <small>
+                  {' '}
+                  · {open.run.status_display}
+                  {open.run.meteorology === 'forecast' && ' · pronóstico'}
+                  {open.run.simulated && ' · simulada'}
+                </small>
+              </span>
+              {active && <span className="badge badge-active">activa</span>}
+            </span>
+            <span className="run-open-actions">
+              <button
+                type="button"
+                className="button-secondary"
+                disabled={!trajectoryIds.includes(open.run.id)}
+                title={
+                  trajectoryIds.includes(open.run.id)
+                    ? 'Activa esta corrida y centra el mapa en su trayectoria'
+                    : 'La corrida aún no tiene trayectoria'
+                }
+                onClick={() => onZoom(open.run.id)}
+              >
+                Acercar
+              </button>
+              <button
+                type="button"
+                className="button-secondary"
+                title="Cierra esta corrida; las demás siguen abiertas"
+                onClick={() => onClose(open.run.id)}
+              >
+                Cerrar
+              </button>
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 export function RunStatusPanel({
-  run,
+  runs,
+  activeId,
+  trajectoryIds,
   outcome,
-  message,
   error,
   hasTrajectories,
   runHotspots,
@@ -61,63 +128,56 @@ export function RunStatusPanel({
   onClose,
   radiusControls,
 }: RunStatusPanelProps) {
+  const active = runs.find((open) => open.run.id === activeId) ?? null
+  const run = active?.run ?? null
   return (
     <>
-      {message && (
-        <p className={outcome === 'cache_hit' ? 'alert alert-success' : 'alert alert-info'}>
-          {message}
-        </p>
-      )}
-      <p aria-live="polite">
-        <span className={`badge badge-${run.status}`}>
-          {run.is_pending && <span className="spinner" aria-hidden="true" />}
-          {run.status_display}
-        </span>{' '}
-        <span className="hint">
-          Corrida #{run.id}
-          {run.noaa_status && ` · estado en NOAA: ${run.noaa_status}`}
-        </span>
-      </p>
-      {run.status === 'failed' && run.error_message && (
-        <p className="alert alert-error" role="alert">
-          {run.error_message}
-        </p>
-      )}
-      {error && <p className="notice">No se pudo actualizar el estado: {error}</p>}
-      {run.meteorology === 'forecast' && <p className="notice">{FORECAST_NOTICE}</p>}
-      {run.simulated && (
-        <p className="notice">
-          Corrida simulada (HYSPLIT_MODE=mock): la trayectoria no proviene de un cálculo de HYSPLIT.
-        </p>
-      )}
-      <p className="hint">
-        {run.direction_display} · {run.dataset} · {formatUtc(run.start_time)} ·{' '}
-        {run.duration_hours} h · {run.heights_m.join(' / ')} m
-      </p>
-      {hasTrajectories && (
-        <p className="hint">El detalle de entrada y salida está en la tabla de atributos.</p>
-      )}
-      {hasTrajectories && run.status === 'completed' && (
+      <RunList runs={runs} activeId={activeId} trajectoryIds={trajectoryIds} onZoom={onZoom} onClose={onClose} />
+      {!run && <p className="hint">Ninguna corrida activa: elija una de la lista.</p>}
+      {run && (
         <>
-          <RunHotspotsSummary {...runHotspots} />
-          {radiusControls}
+          {active?.message && (
+            <p className={outcome === 'cache_hit' ? 'alert alert-success' : 'alert alert-info'}>
+              {active.message}
+            </p>
+          )}
+          <p aria-live="polite">
+            <span className={`badge badge-${run.status}`}>
+              {run.is_pending && <span className="spinner" aria-hidden="true" />}
+              {run.status_display}
+            </span>{' '}
+            <span className="hint">
+              Corrida #{run.id}
+              {run.noaa_status && ` · estado en NOAA: ${run.noaa_status}`}
+            </span>
+          </p>
+          {run.status === 'failed' && run.error_message && (
+            <p className="alert alert-error" role="alert">
+              {run.error_message}
+            </p>
+          )}
+          {error && <p className="notice">No se pudo actualizar el estado: {error}</p>}
+          {run.meteorology === 'forecast' && <p className="notice">{FORECAST_NOTICE}</p>}
+          {run.simulated && (
+            <p className="notice">
+              Corrida simulada (HYSPLIT_MODE=mock): la trayectoria no proviene de un cálculo de HYSPLIT.
+            </p>
+          )}
+          <p className="hint">
+            {run.direction_display} · {run.dataset} · {formatUtc(run.start_time)} ·{' '}
+            {run.duration_hours} h · {run.heights_m.join(' / ')} m
+          </p>
+          {hasTrajectories && (
+            <p className="hint">El detalle de entrada y salida está en la tabla de atributos.</p>
+          )}
+          {hasTrajectories && run.status === 'completed' && (
+            <>
+              <RunHotspotsSummary {...runHotspots} />
+              {radiusControls}
+            </>
+          )}
         </>
       )}
-      <div className="field-row">
-        {hasTrajectories && (
-          <button type="button" className="button-secondary" onClick={onZoom}>
-            Acercar a la trayectoria
-          </button>
-        )}
-        <button
-          type="button"
-          className="button-secondary"
-          onClick={onClose}
-          title="Cierra la corrida y deja el mapa como al entrar, listo para una corrida nueva"
-        >
-          Cerrar corrida
-        </button>
-      </div>
     </>
   )
 }

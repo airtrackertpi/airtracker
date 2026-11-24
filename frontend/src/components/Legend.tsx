@@ -12,6 +12,8 @@ function LineSwatch({ color, dash }: { color: string; dash?: string }) {
 
 interface LegendProps {
   heights: number[]
+  /** Posición del color de la corrida activa en RUN_COLORS (el tono distingue la altura). */
+  colorIndex?: number
   forecast?: boolean
   /** Hay una corrida abierta con su capa de puntos de calor cercanos. */
   runHotspots?: boolean
@@ -21,6 +23,7 @@ interface LegendProps {
 
 export function Legend({
   heights,
+  colorIndex = 0,
   forecast = false,
   runHotspots = false,
   runStations = false,
@@ -62,7 +65,7 @@ export function Legend({
       {heights.map((height) => (
         <div className="legend-item" key={height}>
           <LineSwatch
-            color={trajectoryColor(heights, height)}
+            color={trajectoryColor(colorIndex, heights, height)}
             dash={trajectoryDash(heights, height)?.replace(/\d+/g, (n) => String(Number(n) / 2))}
           />
           Trayectoria a {height.toLocaleString('es-CO')} m

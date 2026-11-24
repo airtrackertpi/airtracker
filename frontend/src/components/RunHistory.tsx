@@ -15,6 +15,10 @@ interface RunHistoryProps {
   page: Paginated<Run> | null
   error: string | null
   selectedId: number | null
+  /** Ids de las corridas ya abiertas: no se pueden abrir de nuevo. */
+  openIds: number[]
+  /** Color de cada corrida abierta (RUN_COLORS), por id; undefined si no está abierta. */
+  colorOf: (id: number) => string | undefined
   onSelect: (run: Run) => void
   /** Máximo de corridas en una exportación combinada (configuración del servidor). */
   maxExportRuns: number
@@ -151,6 +155,8 @@ export function RunHistory({
   page,
   error,
   selectedId,
+  openIds,
+  colorOf,
   onSelect,
   maxExportRuns,
   query,
@@ -195,38 +201,49 @@ export function RunHistory({
           .
         </p>
         <ul className="run-list">
-          {page.results.map((run) => (
-            <li key={run.id} className={run.id === selectedId ? 'selected' : undefined}>
-              <input
-                type="checkbox"
-                className="run-check"
-                aria-label={`Incluir la corrida #${run.id} en la exportación combinada`}
-                title={
-                  run.status !== 'completed'
-                    ? 'Solo se exportan corridas completadas'
-                    : 'Incluir en la exportación combinada'
-                }
-                checked={chosen.includes(run.id)}
-                disabled={run.status !== 'completed' || (full && !chosen.includes(run.id))}
-                onChange={() => toggle(run.id)}
-              />
-              <span className="run-summary">
-                <span>
-                  #{run.id} · {run.direction === 'backward' ? 'Retrotrayectoria' : 'Trayectoria'} ·{' '}
-                  {run.dataset} · {formatUtc(run.start_time)}
+          {page.results.map((run) => {
+            const open = openIds.includes(run.id)
+            const color = colorOf(run.id)
+            return (
+              <li key={run.id} className={run.id === selectedId ? 'selected' : undefined}>
+                <input
+                  type="checkbox"
+                  className="run-check"
+                  aria-label={`Incluir la corrida #${run.id} en la exportación combinada`}
+                  title={
+                    run.status !== 'completed'
+                      ? 'Solo se exportan corridas completadas'
+                      : 'Incluir en la exportación combinada'
+                  }
+                  checked={chosen.includes(run.id)}
+                  disabled={run.status !== 'completed' || (full && !chosen.includes(run.id))}
+                  onChange={() => toggle(run.id)}
+                />
+                <span className="run-summary">
+                  <span>
+                    {color && <span className="run-color" style={{ background: color }} aria-hidden="true" />}
+                    #{run.id} · {run.direction === 'backward' ? 'Retrotrayectoria' : 'Trayectoria'} ·{' '}
+                    {run.dataset} · {formatUtc(run.start_time)}
+                  </span>
+                  <small>
+                    {placeOf(run)} · {run.heights_m.join('/')} m · {run.duration_hours} h ·{' '}
+                    {run.status_display}
+                    {run.meteorology === 'forecast' && ' · pronóstico'}
+                    {run.simulated && ' · simulada'}
+                  </small>
                 </span>
-                <small>
-                  {placeOf(run)} · {run.heights_m.join('/')} m · {run.duration_hours} h ·{' '}
-                  {run.status_display}
-                  {run.meteorology === 'forecast' && ' · pronóstico'}
-                  {run.simulated && ' · simulada'}
-                </small>
-              </span>
-              <button type="button" className="button-secondary" onClick={() => onSelect(run)}>
-                Abrir
-              </button>
-            </li>
-          ))}
+                <button
+                  type="button"
+                  className="button-secondary"
+                  disabled={open}
+                  title={open ? 'La corrida ya está abierta' : undefined}
+                  onClick={() => onSelect(run)}
+                >
+                  Abrir
+                </button>
+              </li>
+            )
+          })}
           {page.next && (
             <li className="run-list-more">
               <button type="button" className="button-secondary" onClick={onLoadMore}>

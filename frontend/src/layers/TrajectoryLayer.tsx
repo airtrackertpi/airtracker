@@ -70,6 +70,8 @@ function SelectedNode({ lat, lon, color }: { lat: number; lon: number; color: st
 
 interface TrajectoryLayerProps {
   data: TrajectoryCollection
+  /** Posición del color de esta corrida en RUN_COLORS (el tono dentro del color es por altura). */
+  runIndex: number
   heights: number[]
   version: number
   selectedNode: NodeRef | null
@@ -79,6 +81,7 @@ interface TrajectoryLayerProps {
 
 export function TrajectoryLayer({
   data,
+  runIndex,
   heights,
   version,
   selectedNode,
@@ -105,13 +108,13 @@ export function TrajectoryLayer({
           trajectoryArrows(list).map((arrow, index) => ({
             ...arrow,
             key: `${height}-${index}`,
-            icon: arrowIcon(trajectoryColor(heights, height), arrow.bearing),
+            icon: arrowIcon(trajectoryColor(runIndex, heights, height), arrow.bearing),
           })),
         ),
-    [nodes, heights, filter],
+    [nodes, heights, filter, runIndex],
   )
   // GeoJSON aplica filter y style al crearse: la clave cambia con el filtro.
-  const filterKey = JSON.stringify(filter)
+  const filterKey = `${runIndex}-${JSON.stringify(filter)}`
   const partial = filtersNodes(filter)
   const selected = selectedNode
     ? nodes.get(selectedNode.height_m)?.find((n) => n.sequence === selectedNode.sequence)
@@ -130,7 +133,7 @@ export function TrajectoryLayer({
         }
         style={(feature) => {
           const height = feature?.properties.height_m
-          const color = trajectoryColor(heights, height)
+          const color = trajectoryColor(runIndex, heights, height)
           if (feature?.properties.kind === 'node') {
             return { color: '#fff', weight: 1, fillColor: color, fillOpacity: 1 }
           }
@@ -177,7 +180,7 @@ export function TrajectoryLayer({
         <SelectedNode
           lat={selected.lat}
           lon={selected.lon}
-          color={trajectoryColor(heights, selected.height_m)}
+          color={trajectoryColor(runIndex, heights, selected.height_m)}
         />
       )}
     </>

@@ -16,8 +16,9 @@ import type {
   TrajectoryCollection,
   TrajectoryNodeProperties,
 } from '../api/types'
-import { FORECAST_NOTICE, trajectoryColor, trajectoryDash } from '../config'
+import { FORECAST_NOTICE, runColor, trajectoryColor, trajectoryDash } from '../config'
 import { HELP } from '../help'
+import type { OpenRun } from '../hooks/useOpenRuns'
 import { formatCoordinates, formatNumber } from '../utils/popup'
 import { formatColombia, formatUtc } from '../utils/time'
 import {
@@ -40,6 +41,12 @@ interface AttributePanelProps {
   trajectories: TrajectoryCollection | null
   open: boolean
   onToggle: () => void
+  /** Corridas abiertas completadas, para el selector de la tabla. */
+  openRuns: OpenRun[]
+  /** Corrida activa (la que muestra la tabla). */
+  activeRunId: number | null
+  /** Cambia la corrida activa desde el selector. */
+  onSelectRun: (runId: number) => void
   /** Botones de exportación (se muestran en la barra del panel). */
   actions?: ReactNode
   /** Estaciones SISAIRE cercanas a la corrida, con sus mediciones. */
@@ -219,9 +226,11 @@ function InputAttributes({ run, trajectories }: { run: Run; trajectories: Trajec
 function OutputAttributes({
   trajectories,
   heights,
+  colorIndex,
 }: {
   trajectories: TrajectoryCollection
   heights: number[]
+  colorIndex: number
 }) {
   const summary = trajectories.metadata.summary
   return (
@@ -242,7 +251,7 @@ function OutputAttributes({
               <td>
                 <span
                   className="legend-symbol legend-line"
-                  style={{ background: trajectoryColor(heights, item.height_m) }}
+                  style={{ background: trajectoryColor(colorIndex, heights, item.height_m) }}
                 />{' '}
                 {item.height_m.toLocaleString('es-CO')} m
               </td>
@@ -285,12 +294,14 @@ function OutputAttributes({
 function PointsTable({
   trajectories,
   heights,
+  colorIndex,
   selectedNode,
   onSelectNode,
   filter,
 }: {
   trajectories: TrajectoryCollection
   heights: number[]
+  colorIndex: number
   selectedNode: NodeRef | null
   onSelectNode: (node: NodeRef) => void
   filter: TrajectoryFilter
@@ -340,7 +351,7 @@ function PointsTable({
           >
             <span
               className="legend-symbol legend-line"
-              style={{ background: trajectoryColor(heights, h) }}
+              style={{ background: trajectoryColor(colorIndex, heights, h) }}
             />
             {h.toLocaleString('es-CO')} m
           </button>
@@ -425,12 +436,14 @@ function PointsTable({
 function Profile({
   nodes,
   heights,
+  colorIndex,
   selectedNode,
   onSelectNode,
   filter,
 }: {
   nodes: Map<number, TrajectoryNode[]>
   heights: number[]
+  colorIndex: number
   selectedNode: NodeRef | null
   onSelectNode: (node: NodeRef) => void
   filter: TrajectoryFilter
@@ -439,7 +452,7 @@ function Profile({
     .filter((h) => nodes.has(h) && heightVisible(filter, h))
     .map((h) => ({
       height_m: h,
-      color: trajectoryColor(heights, h),
+      color: trajectoryColor(colorIndex, heights, h),
       dash: trajectoryDash(heights, h),
       nodes: nodes.get(h) ?? [],
     }))
@@ -458,6 +471,9 @@ export function AttributePanel({
   trajectories,
   open,
   onToggle,
+  openRuns,
+  activeRunId,
+  onSelectRun,
   actions,
   stations,
   selectedStation,
@@ -472,6 +488,8 @@ export function AttributePanel({
   const panelRef = useRef<HTMLElement>(null)
   const ready = run !== null && trajectories !== null && trajectories.metadata.run_id === run.id
   const heights = run ? [...run.heights_m].sort((a, b) => a - b) : []
+  // Posición del color de la corrida activa (el mismo con el que se dibuja en el mapa).
+  const colorIndex = openRuns.find((open) => open.run.id === run?.id)?.colorIndex ?? 0
   const nodes = useMemo(
     () => (trajectories ? nodesByHeight(trajectories) : new Map<number, TrajectoryNode[]>()),
     [trajectories],
@@ -498,6 +516,29 @@ export function AttributePanel({
           Tabla de atributos
           <span className="badge attr-badge">{badge}</span>
         </button>
+        {openRuns.length > 0 && (
+          <label className="attr-run-select">
+            <span className="label-text">Corrida activa</span>
+            <span className="run-color" style={{ background: runColor(colorIndex) }} aria-hidden="true" />
+            <select
+              value={activeRunId ?? ''}
+              onChange={(event) => onSelectRun(Number(event.target.value))}
+            >
+              {/* Con la activa en cola o calculando no está en la lista: se muestra su estado. */}
+              {!openRuns.some((open) => open.run.id === activeRunId) && run && (
+                <option value={run.id} disabled>
+                  #{run.id} · {run.status_display}
+                </option>
+              )}
+              {openRuns.map((open) => (
+                <option key={open.run.id} value={open.run.id}>
+                  #{open.run.id} · {open.run.direction === 'backward' ? 'Retrotrayectoria' : 'Trayectoria'} ·{' '}
+                  {open.run.duration_hours} h
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {ready && actions && <div className="attr-actions">{actions}</div>}
       </div>
       {open && (
@@ -515,6 +556,7 @@ export function AttributePanel({
               <Profile
                 nodes={nodes}
                 heights={heights}
+                colorIndex={colorIndex}
                 selectedNode={selectedNode}
                 onSelectNode={onSelectNode}
                 filter={filter}
@@ -529,7 +571,7 @@ export function AttributePanel({
                     Atributos de salida{' '}
                     <InfoTip label="atributos de salida">{HELP.outputAttributes}</InfoTip>
                   </h3>
-                  <OutputAttributes trajectories={trajectories} heights={heights} />
+                  <OutputAttributes trajectories={trajectories} heights={heights} colorIndex={colorIndex} />
                 </div>
               </div>
               <h3>
@@ -538,6 +580,7 @@ export function AttributePanel({
               <TrajectoryFilters
                 heights={heights}
                 nodes={nodes}
+                colorIndex={colorIndex}
                 boundariesLoaded={trajectories.metadata.summary.boundaries_loaded}
                 filter={filter}
                 onChange={onFilterChange}
@@ -550,6 +593,7 @@ export function AttributePanel({
                 key={run.id}
                 trajectories={trajectories}
                 heights={heights}
+                colorIndex={colorIndex}
                 selectedNode={selectedNode}
                 onSelectNode={onSelectNode}
                 filter={filter}
