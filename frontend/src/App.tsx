@@ -234,10 +234,15 @@ function App() {
     useMapStore.getState().pickOrigin({ lat: run.latitude, lng: run.longitude })
   }
 
-  /** Activa la corrida y centra el mapa en su trayectoria ("acercar" de la lista). */
-  function zoomRun(id: number) {
+  /**
+   * Activa la corrida ("Seleccionar" de la lista de estado); su estado pasa al detalle.
+   * Solo centra el mapa en su trayectoria cuando ya tiene una cargada: las corridas
+   * en cola o falladas no tienen nada que mostrar en el mapa.
+   */
+  function selectRun(id: number) {
     activateRun(id)
-    useMapStore.getState().requestFit()
+    if (useRunsStore.getState().trajectoryCache.has(id))
+      useMapStore.getState().requestFit()
   }
 
   /**
@@ -359,7 +364,7 @@ function App() {
                   <RunStatusPanel
                     error={tracking.error}
                     runHotspots={runHotspots}
-                    onZoom={zoomRun}
+                    onSelect={selectRun}
                     onClose={closeRun}
                     radiusControls={
                       radii && (

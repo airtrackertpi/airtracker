@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 const FORMATS = [
   {
     format: 'shp',
@@ -32,6 +34,41 @@ export function ExportFormatLinks({ href }: { href: (format: ExportFormat) => st
   )
 }
 
+/** Menú de descarga: un botón que despliega los tres formatos, con avisos si los hay. */
+export function ExportMenu({
+  href,
+  children,
+}: {
+  href: (format: ExportFormat) => string
+  /** Avisos que se muestran dentro del menú, encima de los formatos. */
+  children?: ReactNode
+}) {
+  return (
+    <details className="export-menu">
+      <summary
+        className="button-secondary export-menu-button"
+        title="Descargar los resultados de esta corrida"
+      >
+        ⬇ Descargar
+      </summary>
+      <div className="export-menu-list" aria-label="Formatos de descarga">
+        {children && <div className="export-menu-notes">{children}</div>}
+        {FORMATS.map(({ format, label, title }) => (
+          <a
+            key={format}
+            className="export-menu-item"
+            href={href(format)}
+            title={title}
+            download
+          >
+            ⬇ {label}
+          </a>
+        ))}
+      </div>
+    </details>
+  )
+}
+
 /** Enlaces de descarga de una corrida completada (el backend genera los archivos). */
 interface ExportLinksProps {
   runId: number
@@ -49,16 +86,15 @@ export function ExportLinks({
   exportQuery,
 }: ExportLinksProps) {
   return (
-    <>
+    <ExportMenu
+      href={(format) =>
+        `/api/runs/${runId}/export/${format}/${exportQuery ? `?${exportQuery}` : ''}`
+      }
+    >
       {simulated && <span className="hint export-note">Archivos de una corrida simulada</span>}
       {measurementsPending && (
         <span className="hint export-note">Mediciones SISAIRE en descarga: incompletas</span>
       )}
-      <ExportFormatLinks
-        href={(format) =>
-          `/api/runs/${runId}/export/${format}/${exportQuery ? `?${exportQuery}` : ''}`
-        }
-      />
-    </>
+    </ExportMenu>
   )
 }

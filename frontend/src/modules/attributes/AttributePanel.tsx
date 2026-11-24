@@ -8,7 +8,6 @@ import {
   type RefObject,
   type ReactNode,
 } from 'react'
-import { useShallow } from 'zustand/react/shallow'
 import type { Point } from 'geojson'
 import type {
   DivisionRef,
@@ -17,7 +16,7 @@ import type {
   TrajectoryCollection,
   TrajectoryNodeProperties,
 } from '@/api/types'
-import { FORECAST_NOTICE, runColor, trajectoryColor, trajectoryDash } from '@/config'
+import { FORECAST_NOTICE, trajectoryColor, trajectoryDash } from '@/config'
 import { HELP } from '@/help'
 import {
   filtersNodes,
@@ -463,9 +462,8 @@ export function AttributePanel({
     activeRunId !== null ? state.trajectoryCache.get(activeRunId) ?? null : null,
   )
   const open = useAttrOpen()
-  const completedRuns = useRunsStore(
-    useShallow((state) => state.runs.filter((entry) => entry.run.status === 'completed')),
-  )
+  // Las corridas abiertas vienen de la tienda; el selector las lista todas.
+  const openRuns = useRunsStore((state) => state.runs)
   const selectedStation = useRunsStore((state) =>
     activeRunId !== null ? state.stationSelection[activeRunId] ?? null : null,
   )
@@ -520,30 +518,27 @@ export function AttributePanel({
           Tabla de atributos
           <span className="badge attr-badge">{badge}</span>
         </button>
-        {completedRuns.length > 0 && (
-          <label className="attr-run-select">
-            <span className="label-text">Corrida activa</span>
-            <span className="run-color" style={{ background: runColor(colorIndex) }} aria-hidden="true" />
-            <select
-              value={activeRunId ?? ''}
-              onChange={(event) => activateRun(Number(event.target.value))}
-            >
-              {/* Con la activa en cola o calculando no está en la lista: se muestra su estado. */}
-              {!completedRuns.some((open) => open.run.id === activeRunId) && run && (
-                <option value={run.id} disabled>
-                  #{run.id} · {run.status_display}
-                </option>
-              )}
-              {completedRuns.map((open) => (
-                <option key={open.run.id} value={open.run.id}>
-                  #{open.run.id} · {open.run.direction === 'backward' ? 'Retrotrayectoria' : 'Trayectoria'} ·{' '}
-                  {open.run.duration_hours} h
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {ready && actions && <div className="attr-actions">{actions}</div>}
+        <div className="attr-right">
+          {openRuns.length > 0 && (
+            <label className="attr-run-select">
+              <select
+                aria-label="Corrida activa"
+                value={activeRunId ?? ''}
+                onChange={(event) => activateRun(Number(event.target.value))}
+              >
+                {openRuns.map((open) => (
+                  <option key={open.run.id} value={open.run.id}>
+                    #{open.run.id} · {open.run.direction === 'backward' ? 'Retrotrayectoria' : 'Trayectoria'} ·{' '}
+                    {open.run.duration_hours} h
+                    {/* Las corridas pendientes muestran su estado; se pueden activar aunque
+                        la tabla aún no tenga resultados. */}
+                    {open.run.status !== 'completed' && ` · ${open.run.status_display}`}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}          {ready && actions && <div className="attr-actions">{actions}</div>}
+        </div>
       </div>
       {open && (
         <div className="attr-body">

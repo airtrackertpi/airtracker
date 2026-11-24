@@ -3,6 +3,7 @@ import { FIRMS_SOURCE_LABELS, FORECAST_NOTICE, runColor } from '@/config'
 import { HELP } from '@/help'
 import type { RunHotspotsResult } from '@/modules/hotspots/hooks/useRunHotspots'
 import { useRunsStore, useTrajectoryDisplays, type OpenRun } from './store'
+import { CloseIcon } from '@/modules/shared/Sidebar/icons'
 import { formatUtc } from '@/utils/time'
 import { InfoTip } from '@/modules/shared/InfoTip'
 
@@ -40,26 +41,26 @@ interface RunStatusPanelProps {
   /** Error del seguimiento de la corrida activa. */
   error: string | null
   runHotspots: RunHotspotsResult
-  /** Activa la corrida y centra el mapa en su trayectoria. */
-  onZoom: (runId: number) => void
+  /** Activa la corrida; si tiene trayectoria, además centra el mapa en ella. */
+  onSelect: (runId: number) => void
   /** Cierra solo esa corrida; las demás siguen abiertas. */
   onClose: (runId: number) => void
   /** Controles del radio de puntos de calor y estaciones (con la corrida activa completada). */
   radiusControls?: ReactNode
 }
 
-/** Lista de corridas abiertas con acercar y cerrar por cada una. */
+/** Lista de corridas abiertas con seleccionar y cerrar por cada una. */
 function RunList({
   runs,
   activeId,
   trajectoryIds,
-  onZoom,
+  onSelect,
   onClose,
 }: {
   runs: OpenRun[]
   activeId: number | null
   trajectoryIds: number[]
-  onZoom: (runId: number) => void
+  onSelect: (runId: number) => void
   onClose: (runId: number) => void
 }) {
   return (
@@ -70,39 +71,42 @@ function RunList({
           <li key={open.run.id} className={active ? 'active' : undefined}>
             <span className="run-open-summary">
               <span className="run-color" style={{ background: runColor(open.colorIndex) }} aria-hidden="true" />
-              <span>
-                #{open.run.id} · {open.run.direction === 'backward' ? 'Retrotrayectoria' : 'Trayectoria'} ·{' '}
-                {open.run.duration_hours} h
+              <span className="run-open-text">
+                <span>
+                  #{open.run.id} · {open.run.direction === 'backward' ? 'Retrotrayectoria' : 'Trayectoria'} ·{' '}
+                  {open.run.duration_hours} h
+                </span>
                 <small>
-                  {' '}
-                  · {open.run.status_display}
+                  {open.run.status_display}
                   {open.run.meteorology === 'forecast' && ' · pronóstico'}
                   {open.run.simulated && ' · simulada'}
                 </small>
               </span>
-              {active && <span className="badge badge-active">activa</span>}
             </span>
             <span className="run-open-actions">
               <button
                 type="button"
                 className="button-secondary"
-                disabled={!trajectoryIds.includes(open.run.id)}
+                disabled={active}
                 title={
-                  trajectoryIds.includes(open.run.id)
-                    ? 'Activa esta corrida y centra el mapa en su trayectoria'
-                    : 'La corrida aún no tiene trayectoria'
+                  active
+                    ? `La corrida #${open.run.id} ya está seleccionada`
+                    : trajectoryIds.includes(open.run.id)
+                      ? `Seleccionar la corrida #${open.run.id}: activa su estado y centra el mapa en su trayectoria`
+                      : `Seleccionar la corrida #${open.run.id}: activa su estado; aún no tiene trayectoria que mostrar en el mapa`
                 }
-                onClick={() => onZoom(open.run.id)}
+                onClick={() => onSelect(open.run.id)}
               >
-                Acercar
+                {active ? 'Seleccionada' : 'Seleccionar'}
               </button>
               <button
                 type="button"
-                className="button-secondary"
-                title="Cierra esta corrida; las demás siguen abiertas"
+                className="icon-button icon-button-danger"
+                aria-label={`Cerrar la corrida #${open.run.id}`}
+                title={`Cerrar la corrida #${open.run.id}; las demás siguen abiertas`}
                 onClick={() => onClose(open.run.id)}
               >
-                Cerrar
+                <CloseIcon />
               </button>
             </span>
           </li>
@@ -115,7 +119,7 @@ function RunList({
 export function RunStatusPanel({
   error,
   runHotspots,
-  onZoom,
+  onSelect,
   onClose,
   radiusControls,
 }: RunStatusPanelProps) {
@@ -131,7 +135,7 @@ export function RunStatusPanel({
   const outcome = active?.outcome
   return (
     <>
-      <RunList runs={runs} activeId={activeId} trajectoryIds={trajectoryIds} onZoom={onZoom} onClose={onClose} />
+      <RunList runs={runs} activeId={activeId} trajectoryIds={trajectoryIds} onSelect={onSelect} onClose={onClose} />
       {!run && <p className="hint">Ninguna corrida activa: elija una de la lista.</p>}
       {run && (
         <>
