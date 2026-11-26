@@ -6,6 +6,7 @@ import type {
   Paginated,
   Quota,
   Run,
+  RunBatchResponse,
   RunRequest,
   RunHotspotCollection,
   RunHistoryQuery,
@@ -44,6 +45,13 @@ export const api = {
 
   createRun: (request: RunRequest) =>
     apiFetch<RunRequestResponse>('/runs/', { method: 'POST', body: JSON.stringify(request) }),
+
+  /** Carga masiva: un .xlsx con una corrida por fila. */
+  uploadRuns: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return apiFetch<RunBatchResponse>('/runs/upload/', { method: 'POST', body: form })
+  },
 
   run: (id: number, signal?: AbortSignal) => apiFetch<Run>(`/runs/${id}/`, { signal }),
 

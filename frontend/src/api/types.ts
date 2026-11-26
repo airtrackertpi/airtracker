@@ -197,6 +197,23 @@ export interface RunRequest {
   dataset: string
 }
 
+/** Respuesta de la carga masiva: una corrida por fila del archivo. */
+export interface RunBatchResponse {
+  runs: Run[]
+}
+
+/** Error de una fila del archivo de carga masiva (el número de fila del Excel). */
+export interface RunBatchRowError {
+  row: number
+  errors: Record<string, string[]>
+}
+
+/** Cuerpo del rechazo completo de un archivo de carga masiva. */
+export interface RunBatchErrorResponse {
+  detail: string
+  rows: RunBatchRowError[]
+}
+
 /** Filtros del histórico (cadenas vacías: sin filtro). */
 export interface RunHistoryQuery {
   start_from: string

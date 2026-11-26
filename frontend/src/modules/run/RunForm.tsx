@@ -1,12 +1,13 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { ApiError, errorMessage } from '@/api/client'
 import { api } from '@/api/endpoints'
-import type { Direction, RunRequestResponse } from '@/api/types'
+import type { Direction, Run, RunBatchErrorResponse, RunBatchRowError, RunRequestResponse } from '@/api/types'
 import { HELP } from '@/help'
 import type { LatLng } from '@/utils/geo'
 import { formatCoordinates } from '@/utils/popup'
 import { formatColombia, shiftDate, todayUtc, utcDateTime } from '@/utils/time'
 import { InfoTip } from '@/modules/shared/InfoTip'
+import { UploadIcon } from '@/modules/shared/Sidebar/icons'
 import { useConfig } from '@/modules/config/store'
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
@@ -16,9 +17,11 @@ interface RunFormProps {
   /** Municipio del origen, si se conoce. */
   originLabel: string | null
   onSubmitted: (response: RunRequestResponse) => void
+  /** Corridas creadas por la carga masiva de Excel: quedan todas abiertas. */
+  onUploaded: (runs: Run[]) => void
 }
 
-export function RunForm({ origin, originLabel, onSubmitted }: RunFormProps) {
+export function RunForm({ origin, originLabel, onSubmitted, onUploaded }: RunFormProps) {
   // La configuración del backend viene de la tienda global.
   const config = useConfig()
   const [date, setDate] = useState(() => shiftDate(todayUtc(), -7))
@@ -30,6 +33,13 @@ export function RunForm({ origin, originLabel, onSubmitted }: RunFormProps) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const [uploading, setUploading] = useState(false)
+  const [uploadError, setUploadError] = useState<{
+    detail: string
+    rows: RunBatchRowError[]
+  } | null>(null)
+  // El input de archivo real va oculto; el botón accesible dispara su selector.
+  const fileRef = useRef<HTMLInputElement>(null)
 
   if (!config) return null
   const maxHeights = config.hysplit.max_heights
@@ -62,6 +72,25 @@ export function RunForm({ origin, originLabel, onSubmitted }: RunFormProps) {
 
   const fieldError = (name: string) =>
     fieldErrors[name] ? <p className="field-error">{fieldErrors[name]}</p> : null
+
+  /** Carga masiva: el archivo se interpreta en el backend, una corrida por fila. */
+  async function uploadFile(file: File) {
+    setUploading(true)
+    setUploadError(null)
+    try {
+      const response = await api.uploadRuns(file)
+      onUploaded(response.runs)
+    } catch (caught) {
+      if (caught instanceof ApiError) {
+        const body = caught.body as RunBatchErrorResponse | undefined
+        setUploadError({ detail: errorMessage(caught), rows: body?.rows ?? [] })
+      } else {
+        setUploadError({ detail: errorMessage(caught), rows: [] })
+      }
+    } finally {
+      setUploading(false)
+    }
+  }
 
   return (
     <form onSubmit={submit} noValidate>
@@ -191,6 +220,46 @@ export function RunForm({ origin, originLabel, onSubmitted }: RunFormProps) {
       <button type="submit" className="button-primary" disabled={!origin || submitting}>
         {submitting ? 'Enviando…' : 'Calcular trayectoria'}
       </button>
+
+      <div className="run-upload">
+        <button
+          type="button"
+          className="button-secondary"
+          disabled={uploading}
+          onClick={() => fileRef.current?.click()}
+        >
+          <UploadIcon />
+          {uploading ? 'Cargando…' : 'Cargar corridas desde Excel'}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".xlsx"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) void uploadFile(file)
+            event.target.value = '' // permite volver a cargar el mismo archivo
+          }}
+        />
+      </div>
+      {uploadError && (
+        <div className="alert alert-error" role="alert">
+          <p>{uploadError.detail}</p>
+          {uploadError.rows.length > 0 && (
+            <ul>
+              {uploadError.rows.map(({ row, errors }) => (
+                <li key={row}>
+                  Fila {row}:{' '}
+                  {Object.entries(errors)
+                    .map(([field, messages]) => `${field}: ${messages.join(' ')}`)
+                    .join('; ')}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
     </form>
   )
 }

@@ -370,6 +370,26 @@ button {
   background: var(--ink-600);
 }
 
+/* Carga masiva de corridas desde Excel, junto al botón principal del formulario. */
+.run-upload {
+  margin: 0.75rem 0 0.5rem;
+}
+
+.run-upload > .button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 100%;
+}
+
+/* El icono toma el color de acento del tema para distinguir la acción de carga. */
+.run-upload > .button-secondary svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent-400);
+}
+
 /* Botón de solo icono (acciones de fila): área táctil cómoda y foco visible. */
 .icon-button {
   display: inline-flex;

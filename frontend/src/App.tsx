@@ -168,7 +168,8 @@ function App() {
   }, [runs, cachedSignature, activeId])
   const tracking = useRunsTracking(trackIds)
   useEffect(() => {
-    for (const run of Object.values(tracking.runs)) updateRun(run)
+    // Al borde de la tienda: ignora entradas nulas (respuestas inválidas) en vez de crashear.
+    for (const run of Object.values(tracking.runs)) if (run) updateRun(run)
   }, [tracking.runs, updateRun])
   const currentRun =
     (activeId !== null ? tracking.runs[activeId] : undefined) ?? activeEntry?.run ?? null
@@ -243,6 +244,13 @@ function App() {
       message: response.message,
     })
     // El envío salta a resultados, donde se vigila la corrida.
+    setOpenSection("status")
+  }
+
+  function handleUploaded(runs: Run[]) {
+    // Carga masiva: todas las corridas del archivo quedan abiertas en la lista
+    // (la última queda activa) y se siguen desde el panel de estado.
+    for (const run of runs) openRun(run)
     setOpenSection("status")
   }
 
@@ -363,6 +371,7 @@ function App() {
                     origin={origin}
                     originLabel={origin ? placeLabel(originPlace) : null}
                     onSubmitted={handleSubmitted}
+                    onUploaded={handleUploaded}
                   />
                 ) : (
                   <p className="hint">Cargando configuración…</p>

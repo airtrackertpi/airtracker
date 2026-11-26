@@ -21,6 +21,12 @@ export const HELP = {
   direction:
     'Backward (retrotrayectoria): de dónde venía el aire que llega al origen. Trayectoria (forward): hacia ' +
     'dónde se mueve el aire que sale del origen.',
+  excelUpload:
+    'Carga un archivo de Excel (.xlsx) con una corrida por fila: latitud, longitud, fecha (AAAA-MM-DD), ' +
+    'hora (0-23), direccion (forward/backward), duracion (h), altura_1 (obligatoria), altura_2 y altura_3 ' +
+    '(opcionales) y dataset. Se validan todas las filas antes de crear la primera corrida; si alguna es ' +
+    'inválida no se crea ninguna y se indica qué filas fallan y por qué. Las corridas válidas quedan ' +
+    'abiertas en la lista de estado y consumen cuota como si se hubieran pedido una a una.',
   duration:
     'Horas simuladas hacia atrás o hacia adelante, entre 1 y 120 (límite de la READY Web API). ' +
     'La incertidumbre de la trayectoria aumenta con la duración.',

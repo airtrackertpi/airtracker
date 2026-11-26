@@ -2,12 +2,15 @@
 export class ApiError extends Error {
   readonly status: number
   readonly fieldErrors: Record<string, string>
+  /** Cuerpo completo de la respuesta de error (para errores estructurados por vista). */
+  readonly body: unknown
 
-  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}) {
+  constructor(status: number, message: string, fieldErrors: Record<string, string> = {}, body?: unknown) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.fieldErrors = fieldErrors
+    this.body = body
   }
 }
 
@@ -19,7 +22,7 @@ function toMessage(value: unknown): string {
 function buildError(status: number, body: unknown): ApiError {
   if (body && typeof body === 'object') {
     const data = body as Record<string, unknown>
-    if (typeof data.detail === 'string') return new ApiError(status, data.detail)
+    if (typeof data.detail === 'string') return new ApiError(status, data.detail, {}, body)
     const fieldErrors = Object.fromEntries(
       Object.entries(data).map(([field, value]) => [field, toMessage(value)]),
     )
@@ -35,7 +38,8 @@ export function isAbortError(error: unknown): boolean {
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: 'application/json' }
-  if (init.body) headers['Content-Type'] = 'application/json'
+  // Con FormData lo define el navegador (incluye el boundary del multipart).
+  if (init.body && !(init.body instanceof FormData)) headers['Content-Type'] = 'application/json'
 
   let response: Response
   try {
@@ -47,6 +51,10 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
 
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) throw buildError(response.status, body)
+  // Cuerpo vacío o no JSON con estado de éxito (por ejemplo, una conexión cortada
+  // a mitad de respuesta): mejor fallar y reintentar que propagar un null que
+  // envenena el estado de quien llama.
+  if (body === null) throw new ApiError(response.status, 'La respuesta del servidor no es válida.')
   return body as T
 }
 
