@@ -87,7 +87,9 @@ GEOS_LIBRARY_PATH = env_str("GEOS_LIBRARY_PATH") or None
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+    },
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
@@ -153,7 +155,9 @@ CELERY_BEAT_SCHEDULE: dict[str, dict] = {}
 HYSPLIT_MODE = env_str("HYSPLIT_MODE", "mock").lower()
 _hysplit_mock = HYSPLIT_MODE == "mock"
 
-HYSPLIT_API_BASE_URL = env_str("HYSPLIT_API_BASE_URL", "https://apps.arl.noaa.gov/ready2")
+HYSPLIT_API_BASE_URL = env_str(
+    "HYSPLIT_API_BASE_URL", "https://apps.arl.noaa.gov/ready2"
+)
 HYSPLIT_API_KEY = env_str("HYSPLIT_API_KEY")
 HYSPLIT_API_TIMEOUT_SECONDS = env_int("HYSPLIT_API_TIMEOUT_SECONDS", 60)
 
@@ -164,6 +168,10 @@ HYSPLIT_FORECAST_TTL_HOURS = env_int("HYSPLIT_FORECAST_TTL_HOURS", 6)
 
 HYSPLIT_DAILY_LIMIT = env_int("HYSPLIT_DAILY_LIMIT", 250)
 HYSPLIT_DAILY_RESERVE = env_int("HYSPLIT_DAILY_RESERVE", 30)
+
+# Máximo de filas (corridas) por archivo de la carga masiva: evita que un
+# archivo gigante accidental agote la cuota de golpe.
+HYSPLIT_BATCH_MAX_ROWS = env_int("HYSPLIT_BATCH_MAX_ROWS", 16)
 
 # Esperas (segundos) antes de cada consulta de estado; la última se repite. Cada
 # consulta consume cuota. En live se usa lo que recomienda NOAA: 3 min, 2 min y
