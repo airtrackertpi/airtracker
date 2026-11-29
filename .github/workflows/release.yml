@@ -1,0 +1,104 @@
+# Publica una versión de Air Tracker al subir una etiqueta vX.Y.Z:
+#   1. Compila las imágenes de Docker (backend y web) y las sube a GitHub
+#      Container Registry (ghcr.io).
+#   2. Compila el instalador de Windows (Inno Setup) con esas imágenes y los
+#      límites del DANE, y lo adjunta a la página de la versión (Releases).
+#
+# Pasos para el equipo y preparación inicial: docs/publicar-version.md.
+
+name: Publicar versión
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  images:
+    name: Imágenes de Docker
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versión y registro
+        id: meta
+        run: |
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "registry=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Backend (Django, Celery)
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          # Sin pytest ni ruff en la imagen que se distribuye.
+          build-args: INSTALL_DEV=false
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.registry }}/airtracker-backend:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.registry }}/airtracker-backend:latest
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Web (frontend compilado y Nginx)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/web.Dockerfile
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.registry }}/airtracker-web:${{ steps.meta.outputs.version }}
+            ${{ steps.meta.outputs.registry }}/airtracker-web:latest
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+  installer:
+    name: Instalador de Windows
+    needs: images
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Los shapefiles del DANE no están en git: se guardan una sola vez como
+      # archivo adjunto de la versión "datos-dane" (docs/publicar-version.md).
+      - name: Límites del DANE
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download datos-dane --pattern dane-mgn2021.zip --dir build
+          Expand-Archive build/dane-mgn2021.zip -DestinationPath build/dane
+
+      - name: Instalar Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Compilar el instalador
+        shell: pwsh
+        run: |
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          & $iscc "/DAppVersion=${{ needs.images.outputs.version }}" `
+            "/DDaneDir=$PWD\build\dane" "/DOutputDir=$PWD\build" deploy\windows\air-tracker.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Publicar en Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/AirTracker-Setup-*.exe
+          body: |
+            Instalador de Air Tracker para Windows (uso local en un computador).
+
+            - **Requisito:** Docker Desktop u otro compatible, instalado y en ejecución. El instalador no lo incluye.
+            - Pide la key de HYSPLIT (NOAA) y la MAP_KEY de FIRMS (NASA) de cada usuario.
+            - Guía: [docs/instalacion-local.md](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/instalacion-local.md)
+
+            Imágenes: `ghcr.io/${{ github.repository_owner }}/airtracker-backend:${{ needs.images.outputs.version }}` y `airtracker-web:${{ needs.images.outputs.version }}` (para servidores: [docs/despliegue-servidor.md](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/despliegue-servidor.md)).

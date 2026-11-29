@@ -1,0 +1,42 @@
+﻿AIR TRACKER - INSTALACIÓN LOCAL
+
+Air Tracker es una herramienta informativa: superpone trayectorias HYSPLIT,
+puntos de calor FIRMS y estaciones SISAIRE. No es un pronunciamiento oficial.
+
+Esta instalación es para usar Air Tracker en un solo computador mientras se
+despliega en un servidor. Cada computador guarda su propio histórico de
+corridas.
+
+
+ANTES DE CONTINUAR, ESTE COMPUTADOR DEBE TENER:
+
+1. Docker instalado y en ejecución.
+   Docker Desktop (https://www.docker.com/products/docker-desktop/) u otro
+   compatible, como Rancher Desktop. Este instalador NO instala Docker: su
+   instalación y su licencia de uso corren por cuenta de cada entidad (Docker
+   Desktop es de pago para organizaciones grandes; Rancher Desktop es gratuito).
+   Docker en Windows necesita WSL 2 y la virtualización activa, y para
+   instalarlo se requieren permisos de administrador.
+
+2. Windows 10 u 11 de 64 bits, al menos 8 GB de RAM y unos 6 GB libres en
+   disco.
+
+3. Conexión a internet hacia NOAA (apps.arl.noaa.gov), NASA FIRMS
+   (firms.modaps.eosdis.nasa.gov), el IDEAM (gis.ideam.gov.co y
+   sisaire.ideam.gov.co), www.datos.gov.co, ghcr.io (descarga de la
+   aplicación) y tile.openstreetmap.org (mapa base). La primera vez se
+   descargan unos 2 GB.
+
+4. Las claves de los servicios, que son personales de cada usuario o entidad:
+   - Key de la READY Web API de HYSPLIT (obligatoria). Se solicita a NOAA (ARL)
+     por correo a arl.webmaster@noaa.gov. Límite: 250 llamadas por día.
+   - MAP_KEY de FIRMS (opcional, gratuita):
+     https://firms.modaps.eosdis.nasa.gov/api/map_key/
+
+Al terminar, el instalador pide las claves e inicia Air Tracker, que se abre en
+el navegador (http://localhost:8080). El primer inicio tarda varios minutos.
+
+En el menú Inicio quedan: Air Tracker, Detener Air Tracker, Configurar claves
+de Air Tracker, Diagnóstico de Air Tracker y Desinstalar Air Tracker.
+
+Guía completa: https://github.com/airtrackertpi/airtracker/blob/main/docs/instalacion-local.md

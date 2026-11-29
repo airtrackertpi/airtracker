@@ -2,6 +2,12 @@
 # y un script con CRLF falla al ejecutarse ("no such file or directory").
 * text=auto eol=lf
 
+# Archivos que solo se usan en Windows (instalador local): CRLF. Además van en
+# UTF-8 con BOM para que PowerShell 5.1 e Inno Setup lean bien las tildes.
+deploy/windows/*.ps1 text eol=crlf
+deploy/windows/*.iss text eol=crlf
+deploy/windows/*.txt text eol=crlf
+
 *.pdf binary
 *.png binary
 *.jpg binary

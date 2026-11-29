@@ -127,11 +127,20 @@ Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, fron
 - Barra lateral tipo rail de iconos con paneles flotantes (origen, corrida, resultados, puntos de calor, estaciones); el estado de la corrida y los errores de cada capa se ven en badges sin expandir (docs/decisiones-tecnicas.md, sección 21).
 - Ajustes de la revisión del IDEAM de noviembre de 2026 (docs/decisiones-tecnicas.md, sección 22): radio ajustable por corrida (1 a `RUN_BUFFER_MAX_KM` km) para puntos de calor y estaciones, en el mapa, las tablas y las exportaciones; archivo meteorológico usado (por ejemplo `gdas1.feb25.w3`), leído del `tdump`; perfil vertical al inicio de la tabla de atributos; terminología "Trayectoria (forward)" y "puntos de calor" (en vez de "focos").
 
-Quedan para después: validar corridas reales contra la web de HYSPLIT, definir cómo correrá HYSPLIT en producción en el IDEAM, exportación .tif (requiere corridas de dispersión), autenticación y despliegue en el servidor del IDEAM (plantilla HTTPS en `nginx/production.conf`).
+- Instalador de Windows para uso local provisional mientras el IDEAM no tiene servidor (docs/decisiones-tecnicas.md, sección 24):
+  - `AirTracker-Setup-X.Y.Z.exe` (Inno Setup) monta Air Tracker sobre Docker, que es requisito previo y no se incluye.
+  - Pide las claves de HYSPLIT y FIRMS de cada usuario en una ventana del lanzador `deploy/windows/air-tracker.ps1`.
+  - Trae los límites del DANE, que se cargan solos (`DANE_LOAD_ON_START`).
+  - Usa imágenes publicadas en `ghcr.io/airtrackertpi/`, las mismas del servidor (`deploy/compose.yml` + `deploy/compose.server.yml`).
+  - Se publica con una etiqueta `vX.Y.Z` (`.github/workflows/release.yml`).
+  - Guías: docs/instalacion-local.md, docs/despliegue-servidor.md y docs/publicar-version.md.
+
+Quedan para después: validar corridas reales contra la web de HYSPLIT, definir cómo correrá HYSPLIT en producción en el IDEAM, exportación .tif (requiere corridas de dispersión), autenticación y despliegue en el servidor del IDEAM (guía en docs/despliegue-servidor.md).
 
 ## Cómo trabajar en el repositorio
 
 - Todo corre con `docker compose`; instalación completa en README.md y docs/guia-docker.md.
+- `docker-compose.yml` (raíz) es solo de desarrollo. La instalación local y el servidor usan `deploy/compose.yml` con imágenes publicadas; si un cambio afecta el arranque (variables, entrypoint, Nginx), revisar también `deploy/`, `nginx/app.conf` y el lanzador de Windows.
 - Pruebas y calidad: `docker compose exec backend pytest`, `docker compose exec backend ruff check .`, `docker compose exec frontend npm run typecheck` y `npm run lint`.
 - Migraciones: `docker compose exec backend python manage.py makemigrations` (usar `--noinput` en scripts) y `migrate`.
 - Cada decisión de implementación no evidente se registra en docs/decisiones-tecnicas.md.

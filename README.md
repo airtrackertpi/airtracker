@@ -10,7 +10,7 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
 
 1. [Qué hace](#qué-hace)
 2. [Estado actual](#estado-actual)
-3. [Instalación local paso a paso](#instalación-local-paso-a-paso)
+3. [Instalación](#instalación) ([en Windows con el instalador](#en-windows-con-el-instalador), [en un servidor](#en-un-servidor), [para desarrollo](#instalación-local-paso-a-paso))
 4. [Uso de la aplicación](#uso-de-la-aplicación)
 5. [Arquitectura](#arquitectura)
 6. [Estructura del repositorio](#estructura-del-repositorio)
@@ -58,9 +58,27 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
 
 **En modo simulado (`HYSPLIT_MODE=mock`), las trayectorias no tienen valor meteorológico.** Las genera Air Tracker para probar el sistema de punta a punta. La interfaz, la base de datos y los archivos exportados las marcan siempre como *simuladas*.
 
+## Instalación
+
+Hay tres formas de instalar Air Tracker. Las tres usan contenedores Docker.
+
+### En Windows con el instalador
+
+Es para usar Air Tracker en un solo computador, sin código ni terminal, mientras se despliega en un servidor.
+
+1. Instale Docker Desktop u otro compatible. Es un requisito: el instalador no lo incluye.
+2. Descargue `AirTracker-Setup-X.Y.Z.exe` de [Releases](https://github.com/airtrackertpi/airtracker/releases) y ejecútelo.
+3. Escriba la key de HYSPLIT (NOAA) y la MAP_KEY de FIRMS en la ventana que aparece al final.
+
+Guía completa: [docs/instalacion-local.md](docs/instalacion-local.md). Cómo se genera cada versión: [docs/publicar-version.md](docs/publicar-version.md).
+
+### En un servidor
+
+Usa las mismas imágenes publicadas, con HTTPS ([deploy/compose.yml](deploy/compose.yml) y [deploy/compose.server.yml](deploy/compose.server.yml)). Guía para el área de infraestructura: [docs/despliegue-servidor.md](docs/despliegue-servidor.md).
+
 ## Instalación local paso a paso
 
-Todo el sistema corre en contenedores Docker: no hace falta instalar Python, Node, PostgreSQL ni GDAL en el equipo.
+Esta es la instalación **para desarrollo**: compila desde el código y recarga los cambios en caliente. Todo el sistema corre en contenedores Docker: no hace falta instalar Python, Node, PostgreSQL ni GDAL en el equipo.
 
 ### Requisitos
 
@@ -215,10 +233,13 @@ airtracker/
 ├── README.md                Este archivo
 ├── CLAUDE.md                Contexto del proyecto para asistentes de código
 ├── docker-compose.yml       Servicios de desarrollo
+├── deploy/                  Imágenes publicadas: compose de instalación local y servidor,
+│                            imagen web, plantilla .env e instalador de Windows (windows/)
+├── .github/workflows/       Publicación de versiones (imágenes e instalador)
 ├── .env.example             Todas las variables de configuración, explicadas
 ├── docs/                    Especificaciones, decisiones técnicas, guía de Docker, guía de la READY API
 ├── data/                    Datos grandes fuera de git (límites DANE); ver data/README.md
-├── nginx/                   default.conf (desarrollo, HTTP) y production.conf (plantilla HTTPS)
+├── nginx/                   default.conf (desarrollo), app.conf (imagen web) y production.conf (HTTPS)
 ├── backend/                 Django
 │   ├── config/              Settings (desde variables de entorno), URLs, Celery
 │   └── apps/
@@ -353,6 +374,9 @@ Más casos en la [guía de Docker](docs/guia-docker.md#8-problemas-frecuentes).
 
 | Documento | Contenido |
 | --- | --- |
+| [docs/instalacion-local.md](docs/instalacion-local.md) | Instalación en Windows con el instalador, para usuarios del IDEAM. |
+| [docs/despliegue-servidor.md](docs/despliegue-servidor.md) | Despliegue en un servidor con HTTPS, para el área de infraestructura. |
+| [docs/publicar-version.md](docs/publicar-version.md) | Cómo se publican las imágenes y el instalador de cada versión. |
 | [docs/guia-docker.md](docs/guia-docker.md) | Instalación de Docker en Windows y uso diario con este proyecto. |
 | [docs/decisiones-tecnicas.md](docs/decisiones-tecnicas.md) | Decisiones de implementación y su justificación (caché, cuota, FIRMS, DANE, exportación). |
 | [docs/especificaciones-de-diseno.md](docs/especificaciones-de-diseno.md) | Requisitos, arquitectura, riesgos y criterios de aceptación. |

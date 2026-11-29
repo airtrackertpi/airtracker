@@ -478,3 +478,74 @@ En la revisión de noviembre de 2026 el IDEAM pidió seis cambios. Cinco se impl
 - **Patrón:** los módulos leen la tienda con selectores y las acciones van por `useStore.getState()` en handlers de eventos (a prueba de cierres viejos). Selectores que derivan arreglos usan `useShallow` o `useMemo` sobre referencias estables de la tienda; `update()` devuelve el mismo estado si nada visible cambió, así el sondeo sin novedades no re-renderiza. `App.tsx` quedó como composición de secciones.
 - **Seguimiento multi-corrida (`useRunsTracking`):** sondea **todas las corridas pendientes abiertas** (más la activa y las completadas sin trayectoria en caché) con sondeo, temporizador y `AbortController` propios por corrida. Cada corrida avanza sola aunque no esté activa; sus trayectorias se piden una sola vez y quedan en la caché de la tienda. Se pide una trayectoria solo si el caché no la tiene: si el pedido se aborta (porque la lista de seguimiento cambió) o falla, el rearranque o reintento lo repite. Nota conocida: cualquier cambio en la lista de seguimiento rearranca los sondeos de todas; con pocas corridas abiertas es tolerable y un registro incremental sería la mejora si se hace sentir.
 - **Interfaz resultante:** la barra lateral separa "Estado de la corrida" (lista de abiertas con color, "Seleccionar" —activa la corrida y centra el mapa solo si tiene trayectoria— y cerrar por corrida) e "Histórico y cuota". La tabla de atributos agrupa a la derecha el selector de corrida (todas las abiertas, incluidas pendientes y falladas; sin resultados mientras no tengan datos) y el menú "Descargar" con los avisos de exportación dentro. El color de la corrida se ve en el mapa, el histórico y la lista de estado; el selector no lleva muestras porque las `<option>` nativas no pintan fondo de forma confiable entre navegadores.
+
+## 24. Instalador local para Windows
+
+**Contexto.** En noviembre de 2026 el IDEAM informó que por ahora no puede alojar Air Tracker en sus servidores ni en una máquina virtual. Como solución provisional se acordó que el personal técnico lo instale en sus propios computadores. La instalación de desarrollo (clonar, `.env` a mano, cargar el DANE con comandos) no es razonable para ellos.
+
+**Decisión.** Un instalador de Windows (`AirTracker-Setup-X.Y.Z.exe`, Inno Setup) que monta Air Tracker **sobre Docker**, con imágenes ya compiladas publicadas en GitHub Container Registry. Instala solo lo de Air Tracker:
+
+- `compose.yml`;
+- el lanzador `air-tracker.ps1`;
+- los límites del DANE.
+
+Al terminar, pide las claves en una ventana y arranca la aplicación. GitHub Actions lo genera al subir una etiqueta `vX.Y.Z` (`.github/workflows/release.yml`; guía en [publicar-version.md](publicar-version.md)).
+
+**Alternativas descartadas.**
+
+| Alternativa | Por qué no |
+| --- | --- |
+| Instalador "nativo" sin Docker (PostgreSQL + PostGIS, Redis, Python + GDAL y Nginx empacados para Windows) | Redis no tiene versión oficial para Windows, Celery no soporta Windows oficialmente y PostGIS + GDAL son frágiles de empacar. Sería una segunda aplicación que mantener, distinta de la del servidor. |
+| Versión "de escritorio" simplificada (SQLite, sin Celery) | Reescribir la caché, la cola y las consultas espaciales, y alejarse del despliegue final. |
+| Incluir Docker en el instalador | Docker Desktop es de pago para organizaciones grandes, y el IDEAM probablemente lo es; además requiere permisos de administrador y WSL 2. Se deja como **requisito previo**: cada entidad lo instala con la licencia que le corresponda o usa una alternativa gratuita (Rancher Desktop). El instalador lo advierte, pero no lo descarga. |
+| Pantalla web dentro de la aplicación para las claves | Habría que guardar secretos en la base de datos y exponer una pantalla para cambiarlos en una aplicación que aún no tiene autenticación. En el servidor sería un riesgo. Las claves siguen en `.env`, como en desarrollo y en el servidor; la ventana es del lanzador. |
+
+**Detalles de implementación.**
+
+- **Mismas imágenes que el servidor.**
+  - `deploy/compose.yml` sirve para los dos casos; `deploy/compose.server.yml` le agrega HTTPS con `nginx/production.conf`.
+  - La imagen `web` ([deploy/web.Dockerfile](../deploy/web.Dockerfile)) trae el frontend compilado y `nginx/app.conf`.
+  - El backend se compila con `INSTALL_DEV=false`, sin pytest ni ruff.
+  - El `docker-compose.yml` de la raíz sigue siendo solo para desarrollo.
+- **Versión fijada.** El instalador escribe su versión en el archivo `VERSION`. El lanzador la pasa como `AIR_TRACKER_VERSION`, así que cada instalador usa exactamente las imágenes con que se probó. Al actualizar, Compose descarga las nuevas.
+- **Instalación por usuario.**
+  - Va en `%LOCALAPPDATA%\Programs\Air Tracker` (`PrivilegesRequired=lowest`), así que el instalador no pide administrador; Docker sí lo pide, pero aparte.
+  - El puerto se publica solo en `127.0.0.1` (`AIR_TRACKER_BIND`): sin autenticación, la aplicación no queda expuesta a la red del IDEAM.
+- **`.env` generado.**
+  - El lanzador crea el `.env` desde `deploy/env.template`, con `DJANGO_SECRET_KEY` y `POSTGRES_PASSWORD` aleatorias (`RandomNumberGenerator`).
+  - Lo escribe en UTF-8 sin BOM, porque Compose no reconoce la primera variable si hay BOM.
+  - La key de HYSPLIT es obligatoria en la ventana: con `HYSPLIT_MODE=live` y sin key, Django no arranca (chequeo `hysplit.E002`). La de FIRMS es opcional.
+  - Al actualizar, el `.env` se conserva y la ventana aparece ya llena.
+- **DANE sin pasos manuales.**
+  - El instalador trae los 10 archivos del MGN 2021 (75 MB comprimidos; no están en git).
+  - El flujo los descarga del adjunto de la versión `datos-dane`.
+  - El backend los carga en el primer arranque con `DANE_LOAD_ON_START=true` (`load_dane_boundaries --if-empty`, unos 35 s).
+  - El `start_period` del chequeo de salud del backend es de 900 s para que esa primera carga no se tome como falla.
+- **Primer arranque sin carreras.**
+  - El chequeo de salud de PostgreSQL es por TCP (`pg_isready -h 127.0.0.1`), en los dos compose. Al crear la base, la imagen de Postgres corre unos segundos un servidor temporal solo por socket para inicializar PostGIS. El chequeo sin `-h` lo daba por listo, el backend fallaba al migrar y Compose abortaba el `up`. Pasó en 1 de 5 primeros arranques; con el cambio, 3 de 3 limpios.
+  - Además, el lanzador reintenta el `up` una vez, lo que cubre cortes de red durante la descarga.
+- **Lanzador ([deploy/windows/air-tracker.ps1](../deploy/windows/air-tracker.ps1)).** PowerShell 5.1, que viene con Windows, sin dependencias. Acciones `setup`, `start`, `stop`, `configure`, `diagnose` y `uninstall`.
+  - `start` abre Docker Desktop si está instalado (para todos o por usuario) y avisa si el puerto está ocupado. Espera a `/api/health/` y abre el navegador.
+  - `diagnose` reemplaza las claves por `***` en el archivo que genera.
+  - El archivo va en UTF-8 con BOM y CRLF (`.gitattributes`), porque sin BOM PowerShell 5.1 daña las tildes.
+- **Desinstalación.** Quita contenedores e imágenes, y pregunta si borra los volúmenes; si se conservan, también se conserva el `.env`, porque la contraseña de la base de datos ya está fijada en el volumen. Se ejecuta desde `CurUninstallStepChanged` y no desde `[UninstallRun]`, porque allí `Check` se evalúa al instalar. En modo silencioso conserva los datos.
+- **Sin firma digital.** Windows SmartScreen advierte al ejecutar el instalador ("Más información → Ejecutar de todas formas"). Un certificado de firma de código es de pago; queda para cuando el IDEAM lo distribuya oficialmente.
+
+**Verificado en Windows 11 con Docker Desktop.**
+
+- **Instalación silenciosa:** quedan los archivos y los accesos del menú Inicio.
+- **Primer arranque:** 63 s con las imágenes ya presentes; incluye 320 estaciones y la carga del DANE (33 departamentos y 1121 municipios en 34 s).
+- **Segundo arranque:** 15 s, sin recargar nada.
+- **Flujo completo con el cliente simulado:**
+  - corrida completada;
+  - 56 puntos de calor y 42 estaciones con mediciones a 25 km;
+  - búsqueda de municipios;
+  - exportación a Shapefile con todas las capas.
+- **Diagnóstico:** sin claves en el archivo.
+- **Desinstalación silenciosa:** quita contenedores, imágenes, archivos y accesos, y conserva volúmenes y `.env`.
+
+**Limitaciones.**
+
+- Cada computador es independiente (histórico y caché propios).
+- Las 250 llamadas diarias son por key de HYSPLIT, la de cada usuario o entidad.
+- Si una directiva del equipo bloquea los scripts de PowerShell, el área de TI debe permitir el lanzador.

@@ -1,0 +1,107 @@
+# Air Tracker con imágenes ya compiladas (publicadas en GitHub Container
+# Registry por .github/workflows/release.yml). No necesita el código fuente.
+#
+# - Instalación local en Windows: lo usa el instalador (docs/instalacion-local.md).
+# - Servidor del IDEAM: este archivo más deploy/compose.server.yml
+#   (docs/despliegue-servidor.md).
+#
+# El desarrollo sigue usando docker-compose.yml en la raíz.
+#
+# Requiere un archivo .env junto a este (claves y contraseñas; ver
+# deploy/env.template). AIR_TRACKER_VERSION elige la versión de las imágenes.
+
+name: air-tracker-app
+
+x-backend-base: &backend-base
+  image: ${AIR_TRACKER_REGISTRY:-ghcr.io/airtrackertpi}/airtracker-backend:${AIR_TRACKER_VERSION:-latest}
+  env_file: .env
+  environment:
+    # Valores internos de la red de contenedores; no se cambian en .env.
+    POSTGRES_HOST: db
+    POSTGRES_PORT: "5432"
+    REDIS_URL: redis://redis:6379/0
+    DANE_BOUNDARIES_DIR: /data/dane/MGN2021
+  volumes:
+    - static:/var/www/static
+    - exports:/var/www/exports
+    # Límites del DANE (shapefiles); se cargan solos en el primer arranque.
+    - ./data:/data:ro
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-air_tracker}
+      POSTGRES_USER: ${POSTGRES_USER:-air_tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Defina POSTGRES_PASSWORD en el archivo .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Por TCP (-h): en el primer arranque, mientras se inicializa la base,
+      # Postgres corre un servidor temporal solo por socket y pg_isready sin -h
+      # lo daría por listo antes de que el backend pueda conectarse.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  backend:
+    <<: *backend-base
+    command: ["web"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health/', timeout=5)"
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      # El primer arranque carga los límites del DANE (unos minutos).
+      start_period: 900s
+
+  worker:
+    <<: *backend-base
+    command: ["worker"]
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  beat:
+    <<: *backend-base
+    command: ["beat"]
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  web:
+    image: ${AIR_TRACKER_REGISTRY:-ghcr.io/airtrackertpi}/airtracker-web:${AIR_TRACKER_VERSION:-latest}
+    ports:
+      # Por defecto solo se abre en el propio computador (127.0.0.1).
+      - "${AIR_TRACKER_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:80"
+    volumes:
+      - static:/var/www/static:ro
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  static:
+  exports:

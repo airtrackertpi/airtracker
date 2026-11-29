@@ -1,0 +1,8 @@
+# Contexto de deploy/web.Dockerfile (la raíz del repositorio): solo el frontend
+# y la configuración de Nginx. Evita enviar data/, .git y node_modules.
+*
+!frontend
+!nginx/app.conf
+frontend/node_modules
+frontend/dist
+frontend/.env*

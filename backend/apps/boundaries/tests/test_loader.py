@@ -145,6 +145,20 @@ def test_reloading_updates_without_duplicates(mgn_dir):
     assert AdminDivision.objects.count() == 5
 
 
+def test_if_empty_skips_when_boundaries_are_already_loaded(mgn_dir, tmp_path):
+    call_command("load_dane_boundaries", "--path", str(mgn_dir))
+    # Con datos ya cargados ni siquiera busca los archivos (la carpeta está vacía).
+    call_command("load_dane_boundaries", "--path", str(tmp_path), "--if-empty")
+
+    assert AdminDivision.objects.count() == 5
+
+
+def test_if_empty_loads_when_the_table_is_empty(mgn_dir):
+    call_command("load_dane_boundaries", "--path", str(mgn_dir), "--if-empty")
+
+    assert AdminDivision.objects.count() == 5
+
+
 def test_missing_files_report_a_clear_error(tmp_path):
     with pytest.raises(CommandError, match="MGN_DPTO_POLITICO.shp"):
         call_command("load_dane_boundaries", "--path", str(tmp_path))

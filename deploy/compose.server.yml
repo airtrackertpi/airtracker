@@ -1,0 +1,13 @@
+# Ajustes para el servidor del IDEAM (HTTPS), sobre deploy/compose.yml:
+#   docker compose -f compose.yml -f compose.server.yml up -d
+# Guía completa en docs/despliegue-servidor.md.
+
+services:
+  web:
+    ports: !override
+      - "80:80"
+      - "443:443"
+    volumes:
+      # Las rutas son relativas a la carpeta deploy/ del repositorio.
+      - ../nginx/production.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./certs:/etc/nginx/certs:ro

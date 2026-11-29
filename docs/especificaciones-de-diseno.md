@@ -212,6 +212,8 @@ Requisitos a coordinar con el equipo de infraestructura del IDEAM:
 - Salida a internet habilitada hacia los servicios de NOAA, NASA y el servicio geográfico del IDEAM (`gis.ideam.gov.co`).
 - Espacio en disco para la base de datos, el histórico de corridas y los archivos exportados.
 
+El procedimiento está en `docs/despliegue-servidor.md`. Mientras el servidor no esté disponible, el IDEAM puede usar la instalación local provisional descrita en 6.13.
+
 ## 6.13. Registro de cambios al diseño
 
 ### Cambio de la fuente de estaciones SISAIRE (noviembre de 2026)
@@ -295,3 +297,21 @@ En la revisión de noviembre de 2026 el IDEAM pidió:
 - **Otros archivos históricos:** la API solo ofrece GDAS1 (1°) como archivo histórico; GDAS 0,5° y GFS 0,25° de archivo, que sí están en la web de HYSPLIT, no están disponibles por esta vía.
 
 El detalle está en `docs/decisiones-tecnicas.md`, sección 22.
+
+### Instalación local provisional en Windows (noviembre de 2026)
+
+**Qué pasó.** El IDEAM informó que por ahora no puede alojar Air Tracker ni en sus servidores ni en una máquina virtual. El equipo propuso que, mientras tanto, el personal técnico lo instale en sus propios computadores, y al IDEAM le pareció bien.
+
+**Decisión.**
+
+- **Instalador de Windows** que monta la misma aplicación sobre Docker, con imágenes ya compiladas que publica el repositorio de GitHub. Pide las claves de HYSPLIT (NOAA) y FIRMS (NASA) de cada usuario en una ventana y carga solo los límites del DANE.
+- **Mismo despliegue que el servidor.** Las imágenes y la definición de servicios son las del servidor (6.12), así que el despliegue definitivo no cambia; su guía queda en `docs/despliegue-servidor.md`.
+
+**Condiciones acordadas.**
+
+- **Docker es requisito previo.** El instalador no lo descarga: la instalación de Docker y su licencia corren por cuenta de cada entidad.
+- **Las claves son de cada usuario o entidad.** El instalador no incluye la key del proyecto.
+- **Cada computador funciona por separado,** con su propio histórico y caché, hasta que la aplicación esté en el servidor.
+- **Requisitos del equipo** (permisos para instalar Docker, memoria, salida a internet): los resuelve el IDEAM.
+
+El detalle está en `docs/decisiones-tecnicas.md`, sección 24, y la guía de uso en `docs/instalacion-local.md`.
