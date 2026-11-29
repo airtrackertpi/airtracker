@@ -40,7 +40,9 @@ Al subir a GitHub una etiqueta `vX.Y.Z`, el flujo [.github/workflows/release.yml
 
       El flujo descarga el zip de ahí en cada versión. Fuente: DANE, Marco Geoestadístico Nacional 2021.
 2. **Visibilidad de las imágenes.** Después de la primera publicación, revise en la organización, en *Packages*, que `airtracker-backend` y `airtracker-web` sean **públicos**. Si no, los equipos del IDEAM no las pueden descargar. Se cambia en *Package settings → Change visibility*. Solo hace falta la primera vez.
-3. **Permisos del flujo.** En *Settings → Actions → General → Workflow permissions*, el repositorio debe permitir *Read and write permissions*. Así el flujo puede subir imágenes y crear la versión.
+3. **Permisos del flujo.** El flujo pide sus permisos en el propio archivo (`contents: write` para crear la versión y `packages: write` para subir las imágenes), así que no hace falta cambiar *Workflow permissions*. Sí hay que revisar dos cosas:
+   - En *Settings → Actions → General → Actions permissions* debe estar permitido usar acciones de terceros (`docker/*`, `softprops/action-gh-release`).
+   - Si el flujo falla con `Resource not accessible by integration` o `installation not allowed to create organization package`, un owner debe revisar la configuración de *Actions* y de *Packages* de la organización.
 
 ## Publicar una versión
 
