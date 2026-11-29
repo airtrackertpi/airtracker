@@ -3,9 +3,8 @@
 Air Tracker es una herramienta informativa: superpone trayectorias HYSPLIT,
 puntos de calor FIRMS y estaciones SISAIRE. No es un pronunciamiento oficial.
 
-Esta instalación es para usar Air Tracker en un solo computador mientras se
-despliega en un servidor. Cada computador guarda su propio histórico de
-corridas.
+Esta instalación es para usar Air Tracker en este computador. Cada computador
+guarda su propio histórico de corridas.
 
 
 ANTES DE CONTINUAR, ESTE COMPUTADOR DEBE TENER:

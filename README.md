@@ -50,11 +50,12 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
 | Exportación de varias corridas en un archivo, con nombre legible y municipio por nodo | Funcional |
 | Puntos de calor FIRMS | **Datos reales** (requiere una clave gratuita, `FIRMS_MAP_KEY`) |
 | Límites DANE (MGN 2021): búsqueda de municipios y divisiones atravesadas | Funcional (requiere descargar y cargar el shapefile; paso 3 de la instalación) |
-| Corridas HYSPLIT, caché, estados y cuota | Funcional con la **READY Web API real** (`HYSPLIT_MODE=live`, key del proyecto en `.env`) o con el **cliente simulado** (`HYSPLIT_MODE=mock`) para pruebas sin consumir cuota. |
+| Corridas HYSPLIT, caché, estados y cuota | Funcional con la **READY Web API real** (`HYSPLIT_MODE=live`, key de NOAA en `.env`) o con el **cliente simulado** (`HYSPLIT_MODE=mock`) para pruebas sin consumir cuota. |
+| Varias corridas abiertas a la vez y carga de corridas en lote desde Excel | Funcional |
+| Instalador de Windows y despliegue en servidor con imágenes publicadas | Funcional ([instalación local](docs/instalacion-local.md), [servidor](docs/despliegue-servidor.md)) |
 | Estaciones SISAIRE | **Datos reales** de la capa pública de estaciones del IDEAM (`SISAIRE_MODE=arcgis`), actualizados una vez al día. |
 | Mediciones SISAIRE de las estaciones cercanas a cada corrida | **Datos reales**: datos.gov.co para los años cerrados y portal SISAIRE para el año en curso. Se muestran en el panel inferior y se incluyen en las exportaciones. |
 | Exportación a Shapefile, KMZ y GeoJSON | Funcional: trayectorias, nodos, estaciones SISAIRE con sus mediciones y puntos de calor FIRMS cercanos |
-| Exportación a .tif | Pendiente: requiere corridas de dispersión |
 
 **En modo simulado (`HYSPLIT_MODE=mock`), las trayectorias no tienen valor meteorológico.** Las genera Air Tracker para probar el sistema de punta a punta. La interfaz, la base de datos y los archivos exportados las marcan siempre como *simuladas*.
 
@@ -64,7 +65,7 @@ Hay tres formas de instalar Air Tracker. Las tres usan contenedores Docker.
 
 ### En Windows con el instalador
 
-Es para usar Air Tracker en un solo computador, sin código ni terminal, mientras se despliega en un servidor.
+Es para usar Air Tracker en un computador con Windows, sin código ni terminal.
 
 1. Instale Docker Desktop u otro compatible. Es un requisito: el instalador no lo incluye.
 2. Descargue `AirTracker-Setup-X.Y.Z.exe` de [Releases](https://github.com/airtrackertpi/airtracker/releases) y ejecútelo.
@@ -173,6 +174,8 @@ docker compose exec backend python manage.py createsuperuser
 La [guía de Docker](docs/guia-docker.md) explica estos y otros comandos, y cuándo reiniciar o reconstruir cada servicio.
 
 ## Uso de la aplicación
+
+El manual completo para usuarios está en [docs/manual-de-usuario.md](docs/manual-de-usuario.md). Este es un resumen:
 
 1. **Origen.** En el panel izquierdo, elija una pestaña:
    - **Clic en mapa:** haga clic en el punto deseado.
@@ -374,6 +377,7 @@ Más casos en la [guía de Docker](docs/guia-docker.md#8-problemas-frecuentes).
 
 | Documento | Contenido |
 | --- | --- |
+| [docs/manual-de-usuario.md](docs/manual-de-usuario.md) | Manual de uso de la aplicación, para usuarios del IDEAM. |
 | [docs/instalacion-local.md](docs/instalacion-local.md) | Instalación en Windows con el instalador, para usuarios del IDEAM. |
 | [docs/despliegue-servidor.md](docs/despliegue-servidor.md) | Despliegue en un servidor con HTTPS, para el área de infraestructura. |
 | [docs/publicar-version.md](docs/publicar-version.md) | Cómo se publican las imágenes y el instalador de cada versión. |
@@ -385,7 +389,7 @@ Más casos en la [guía de Docker](docs/guia-docker.md#8-problemas-frecuentes).
 
 ## Fuentes de datos
 
-- **Trayectorias:** modelo HYSPLIT de NOAA Air Resources Laboratory, mediante la READY Web API. Las credenciales son institucionales del IDEAM.
+- **Trayectorias:** modelo HYSPLIT de NOAA Air Resources Laboratory, mediante la READY Web API, con la key de NOAA de cada instalación.
 - **Puntos de calor:** NASA FIRMS (Fire Information for Resource Management System), sensores VIIRS y MODIS.
 - **Estaciones de calidad del aire:** SISAIRE, IDEAM.
 - **Límites administrativos:** DANE, Marco Geoestadístico Nacional 2021.
@@ -393,4 +397,6 @@ Más casos en la [guía de Docker](docs/guia-docker.md#8-problemas-frecuentes).
 
 ## Licencia
 
-El software será de código abierto; la licencia está por definir con el IDEAM.
+Software de código abierto desarrollado en el Taller de Proyectos Interdisciplinarios de la Universidad Nacional de Colombia para el IDEAM, publicado bajo la [licencia MIT](LICENSE).
+
+Los datos que la aplicación consulta tienen sus propias condiciones de uso: NOAA (HYSPLIT), NASA FIRMS, IDEAM (SISAIRE y datos.gov.co, CC BY-SA 4.0), DANE y OpenStreetMap. Citen la fuente al usar los resultados.

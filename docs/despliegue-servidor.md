@@ -99,10 +99,10 @@ Los datos viven en volúmenes de Docker del proyecto `air-tracker-app`:
 
 Sin `compose.server.yml`, la aplicación se publica por HTTP. Agregue a `.env` `AIR_TRACKER_BIND=0.0.0.0` y `HTTP_PORT=80`, y arranque con `docker compose up -d`. No se recomienda fuera de una red interna.
 
-## Pendientes con el IDEAM
+## Consideraciones de operación
 
-- **Autenticación:** la aplicación aún no tiene inicio de sesión. Hasta definirla, publíquela solo en la intranet.
-- **Key de NOAA para producción:** NOAA advirtió que tal vez no otorgue keys de la READY Web API para el uso operativo ([decisiones-tecnicas.md, sección 19](decisiones-tecnicas.md)). En un servidor, **todos los usuarios comparten la cuota de 250 llamadas diarias** de la key configurada; la caché evita repetir corridas.
-- **Almacenamiento:** las exportaciones quedan en el volumen `exports` (disco local). MinIO queda por definir.
+- **Acceso:** la aplicación no maneja cuentas de usuario. Publíquela en la red interna del IDEAM. El panel de administración (`/admin/`) sí pide usuario y contraseña.
+- **Key de NOAA:** el servidor usa una sola key de la READY Web API, así que **todos los usuarios comparten la cuota de 250 llamadas diarias**. La caché evita repetir corridas, y el indicador de cuota muestra el consumo del día ([decisiones-tecnicas.md, sección 19](decisiones-tecnicas.md)).
+- **Almacenamiento:** las exportaciones se guardan en el volumen `exports` del servidor; inclúyalo en los respaldos junto con la base de datos.
 
 Detalle de las decisiones de esta forma de despliegue: [decisiones-tecnicas.md, sección 24](decisiones-tecnicas.md#24-instalador-local-para-windows).

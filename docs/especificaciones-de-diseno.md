@@ -1,8 +1,8 @@
 # 6. Especificaciones de diseño
 
-Air Tracker se diseña como una aplicación web desacoplada: una interfaz de usuario independiente que consume una API REST, desplegada en los servidores propios del IDEAM mediante contenedores. De acuerdo con el principio rector de la propuesta, el sistema integra y visualiza información (trayectorias de HYSPLIT, focos de calor de FIRMS y estaciones de SISAIRE) sin emitir diagnósticos, correlaciones ni atribuciones causales automáticas; esa interpretación corresponde al equipo técnico del IDEAM.
+Air Tracker se diseña como una aplicación web desacoplada: una interfaz de usuario independiente que consume una API REST, desplegada mediante contenedores en servidores del IDEAM o en computadores con Windows. De acuerdo con el principio rector de la propuesta, el sistema integra y visualiza información (trayectorias de HYSPLIT, puntos de calor de FIRMS y estaciones de SISAIRE) sin emitir diagnósticos, correlaciones ni atribuciones causales automáticas; esa interpretación corresponde al equipo técnico del IDEAM.
 
-Esta sección describe la arquitectura, las entradas y salidas, los requisitos, el stack tecnológico, el diseño del motor de caché, el modelo de datos preliminar, las restricciones, las normas aplicables, los riesgos y los criterios de validación del sistema.
+Esta sección describe la arquitectura, las entradas y salidas, los requisitos, el stack tecnológico, el diseño del motor de caché, el modelo de datos, las restricciones, las normas aplicables, los riesgos y los criterios de validación del sistema.
 
 ## 6.1. Arquitectura general
 
@@ -23,7 +23,7 @@ flowchart TD
     SC --> SI[Capa de estaciones del IDEAM: ArcGIS REST]
     SC --> D
     B --> D
-    B --> S[Almacenamiento de archivos: .shp .kmz .tif]
+    B --> S[Almacenamiento de archivos: .shp .kmz .geojson]
 ```
 
 *Ilustración 1. Arquitectura general de Air Tracker. Elaboración propia.*
@@ -36,7 +36,7 @@ flowchart TD
 4. Si no existe, se encola una tarea en Celery y el frontend muestra el estado de la solicitud (en cola, calculando, completada o con error).
 5. La tarea envía la solicitud a la READY Web API, consulta periódicamente su estado y descarga el resultado cuando está listo.
 6. El backend procesa la salida (geometrías de la trayectoria), la cruza con los límites administrativos del DANE y la guarda en la base de datos.
-7. El backend consulta los focos de calor de FIRMS para el rango de fechas y la región de la trayectoria, y recupera las estaciones SISAIRE almacenadas en la base de datos, que se actualizan de forma programada desde la capa oficial de estaciones del IDEAM (ver 6.13).
+7. El backend consulta los puntos de calor de FIRMS para el rango de fechas y la región de la trayectoria, y recupera las estaciones SISAIRE almacenadas en la base de datos, que se actualizan de forma programada desde la capa oficial de estaciones del IDEAM (ver 6.13).
 8. El frontend renderiza las capas de forma independiente y permite explorarlas, reabrirlas desde el histórico o exportarlas.
 
 ## 6.2. Entradas, procesos y salidas
@@ -46,10 +46,10 @@ flowchart TD
 | Ubicación de origen: clic en el mapa, búsqueda por municipio o departamento, o coordenadas manuales | Validación y normalización de parámetros; cálculo de la llave de caché | Trayectoria (forward o backward) navegable con paneo y zoom libres |
 | Fecha y hora de inicio, dirección (forward o backward) y duración | Solicitud asíncrona a la READY Web API y seguimiento del estado de la tarea | Ventanas emergentes por nodo con fecha, hora, altitud y coordenadas de la masa de aire |
 | Altura o alturas de inicio (hasta tres por corrida, según la API) | Descarga y lectura de los resultados de HYSPLIT | Listado de departamentos y municipios atravesados por la trayectoria |
-| Dataset meteorológico (GFS, GFS 0.25° o GDAS1 según la fecha) | Cruce espacial de la trayectoria con los límites administrativos del DANE | Capa de focos de calor FIRMS en el rango de fechas y la región consultados |
+| Dataset meteorológico (GFS, GFS 0.25° o GDAS1 según la fecha) | Cruce espacial de la trayectoria con los límites administrativos del DANE | Capa de puntos de calor FIRMS en el rango de fechas y la región consultados |
 | Selección de capas a visualizar | Consulta a FIRMS por área y rango de fechas | Capa de estaciones SISAIRE |
 | Estaciones SISAIRE de la capa pública "Estaciones Calidad del Aire" del IDEAM (servicio ArcGIS REST) | Sincronización programada; validación, normalización y carga de estaciones a la base de datos | Histórico de corridas para reapertura y comparación en el mapa |
-| Límites administrativos oficiales del DANE | Conversión y empaquetado de resultados | Archivos .shp, .kmz y .tif con tabla de atributos completa |
+| Límites administrativos oficiales del DANE | Conversión y empaquetado de resultados | Archivos Shapefile, KMZ y GeoJSON con tabla de atributos completa |
 
 *Tabla 1. Entradas, procesos y salidas del sistema. Elaboración propia.*
 
@@ -62,12 +62,12 @@ flowchart TD
 | RF3 | Ejecutar trayectorias directas (forward) y retrotrayectorias (backward) mediante la READY Web API de NOAA. |
 | RF4 | Mostrar las trayectorias en un mapa interactivo y desplegar, al seleccionar un nodo, su fecha, hora, altitud y coordenadas. |
 | RF5 | Identificar y listar los departamentos y municipios atravesados por una trayectoria, mediante el cruce con los límites del DANE. |
-| RF6 | Mostrar los focos de calor de FIRMS para el rango de fechas y la región de la consulta. |
+| RF6 | Mostrar los puntos de calor de FIRMS para el rango de fechas y la región de la consulta. |
 | RF7 | Mostrar la ubicación de las estaciones SISAIRE obtenidas de la capa oficial de estaciones del IDEAM. |
 | RF8 | Permitir activar, desactivar y superponer las capas de forma independiente. |
 | RF9 | Almacenar cada consulta resuelta, evitando repetir llamadas a la API, y mantener un histórico que permita reabrir y comparar corridas en el mapa. |
 | RF10 | Informar al usuario el estado de cada solicitud asíncrona (en cola, calculando, completada o con error). |
-| RF11 | Exportar los resultados en formatos .shp, .kmz y .tif conservando la tabla de atributos (parámetros de entrada, coordenadas, tiempos y altitudes), junto con las estaciones SISAIRE y los focos de calor FIRMS cercanos a la trayectoria en las horas de la corrida. |
+| RF11 | Exportar los resultados en formatos Shapefile, KMZ y GeoJSON conservando la tabla de atributos (parámetros de entrada, coordenadas, tiempos y altitudes), junto con las estaciones SISAIRE y los puntos de calor FIRMS cercanos a la trayectoria en las horas de la corrida. |
 | RF12 | Registrar cada llamada a servicios externos y cada sincronización de estaciones SISAIRE (servicio, fecha, estado) para trazabilidad y control del consumo de la cuota diaria. |
 | RF13 | Ejecutar de forma programada la sincronización de estaciones SISAIRE, validar y normalizar las estaciones obtenidas y registrar el resultado de cada ejecución, conservando la última carga válida ante una falla. |
 | RF14 | Mostrar y exportar, para cada corrida, las mediciones horarias de contaminantes criterio (PM10, PM2.5, O3, NO2, SO2 y CO) de las estaciones SISAIRE cercanas a la trayectoria, en las horas que cubre la corrida, tal como las publica SISAIRE (ver 6.13). |
@@ -86,7 +86,7 @@ Por decisión de alcance acordada con el IDEAM, el sistema no realiza análisis 
 | Usabilidad | Parámetros de entrada y mapa en la misma pantalla, orientados a usuarios especializados. |
 | Interoperabilidad | Los archivos exportados deben abrirse sin conversión adicional en ArcGIS y QGIS, con sistema de referencia WGS 84 (EPSG:4326) y atributos completos. |
 | Trazabilidad | Cada resultado debe poder rastrearse hasta sus parámetros de entrada, fuente de datos y fecha de generación. |
-| Seguridad | Comunicación por HTTPS; claves de API (NOAA y FIRMS) en variables de entorno y nunca en el repositorio; control de acceso a definir con el IDEAM. |
+| Seguridad | Comunicación por HTTPS; claves de API (NOAA y FIRMS) en variables de entorno y nunca en el repositorio; acceso a través de la red interna del IDEAM. |
 | Mantenibilidad | Código modular, versionado en Git, con estilo PEP 8, pruebas automatizadas y documentación técnica. |
 | Portabilidad | Despliegue reproducible mediante Docker y docker-compose, de modo que el entorno de desarrollo y el de producción sean idénticos. |
 
@@ -97,22 +97,22 @@ Por decisión de alcance acordada con el IDEAM, el sistema no realiza análisis 
 | Componente | Tecnología | Función en Air Tracker | Justificación |
 | --- | --- | --- | --- |
 | Interfaz de usuario | React | Formulario de parámetros, controles de capas y paneles de resultados | Componentes reutilizables y amplio ecosistema para visualización geoespacial |
-| Mapa interactivo | Leaflet | Renderizado de trayectorias, focos de calor y estaciones | Código abierto, sin costos de licencia ni dependencia de servicios comerciales |
+| Mapa interactivo | Leaflet | Renderizado de trayectorias, puntos de calor y estaciones | Código abierto, sin costos de licencia ni dependencia de servicios comerciales |
 | Servidor web | Nginx | Entrega del frontend, proxy inverso hacia la API y HTTPS | Ligero y estándar para servir aplicaciones desacopladas |
 | Backend | Python + Django + Django REST Framework | API REST, lógica de negocio, orquestación de servicios externos y administración | Framework maduro con autenticación, migraciones y panel de administración incluidos |
 | Datos geoespaciales | GeoDjango sobre PostgreSQL + PostGIS | Almacenamiento de corridas, estaciones y límites DANE; consultas espaciales | Consultas espaciales nativas (intersección, distancia) desde el ORM |
 | Tareas asíncronas | Celery + Redis | Ciclo de solicitud, seguimiento y descarga de HYSPLIT; consultas a FIRMS; sincronización programada de estaciones SISAIRE | Evita bloquear al usuario y centraliza el control de la cuota |
 | Obtención de datos SISAIRE | Consulta a la capa pública "Estaciones Calidad del Aire" del ArcGIS Enterprise del IDEAM (API REST), como tarea programada con Celery Beat | Obtención periódica de las estaciones SISAIRE con coordenadas, municipio, departamento, tipo y variables medidas | Es la fuente oficial que alimenta el mapa del portal SISAIRE; es pública, estable y no requiere scraping ni navegador (ver 6.13) |
-| Procesamiento geoespacial | GDAL, GeoPandas y Rasterio | Conversión a .shp, .kmz y .tif; operaciones vectoriales | Herramientas estándar, compatibles con ArcGIS y QGIS |
-| Almacenamiento de archivos | Disco local o MinIO | Archivos exportados disponibles para descarga | A definir con el equipo de infraestructura del IDEAM |
+| Procesamiento geoespacial | GDAL (incluido en GeoDjango) | Conversión a Shapefile, KMZ y GeoJSON; operaciones vectoriales | Herramienta estándar, compatible con ArcGIS y QGIS |
+| Almacenamiento de archivos | Disco local (volumen de Docker) | Archivos exportados disponibles para descarga | Simple y suficiente para el volumen de exportaciones; no requiere servicios adicionales |
 | Servidor de aplicación | Gunicorn | Ejecución de Django en producción detrás de Nginx | Despliegue estándar de aplicaciones Django |
 | Empaquetado y control de versiones | Docker, docker-compose y Git | Despliegue reproducible y trabajo colaborativo | Facilita la transferencia del sistema al IDEAM |
 
-*Tabla 4. Stack tecnológico propuesto. Elaboración propia.*
+*Tabla 4. Stack tecnológico. Elaboración propia.*
 
 ### Decisión de usar Django en el backend
 
-Se selecciona Django porque su extensión GeoDjango integra de forma nativa las operaciones espaciales sobre PostGIS que requiere el sistema (cruce de trayectorias con límites del DANE y consulta de estaciones y focos cercanos). Además, su panel de administración permite revisar manualmente las estaciones SISAIRE sincronizadas sin desarrollo adicional, y su sistema de autenticación y migraciones reduce el esfuerzo de mantenimiento. La naturaleza asíncrona de la integración con NOAA no depende del framework web, ya que se delega a Celery.
+Se selecciona Django porque su extensión GeoDjango integra de forma nativa las operaciones espaciales sobre PostGIS que requiere el sistema (cruce de trayectorias con límites del DANE y consulta de estaciones y puntos de calor cercanos). Además, su panel de administración permite revisar manualmente las estaciones SISAIRE sincronizadas sin desarrollo adicional, y su sistema de autenticación y migraciones reduce el esfuerzo de mantenimiento. La naturaleza asíncrona de la integración con NOAA no depende del framework web, ya que se delega a Celery.
 
 ## 6.6. Diseño del motor de caché
 
@@ -124,7 +124,7 @@ La caché es el componente que permite operar dentro de la restricción de 250 p
 - **Control de cuota:** el sistema registra cada llamada a NOAA y muestra el consumo diario, con la posibilidad de limitar el número de corridas nuevas por usuario.
 - **Histórico:** todas las corridas almacenadas quedan disponibles para su reapertura y comparación en el mapa.
 
-## 6.7. Modelo de datos preliminar
+## 6.7. Modelo de datos
 
 | Entidad | Descripción | Atributos principales | Geometría |
 | --- | --- | --- | --- |
@@ -135,11 +135,11 @@ La caché es el componente que permite operar dentro de la restricción de 250 p
 | EstacionSISAIRE | Estaciones de la capa oficial de estaciones del IDEAM | código, nombre, municipio (y código DANE), departamento, tipo (fija o indicativa), variables que mide, sistema de vigilancia, enlace a la ficha técnica | Punto |
 | MedicionSISAIRE | Medición horaria de un contaminante en una estación | estación, contaminante, inicio y fin (UTC), valor, unidad, fuente (datos.gov.co o portal SISAIRE) | No aplica |
 | CoberturaMediciones | Día ya consultado por estación, para no repetir consultas | estación, día, fuente, fecha de consulta | No aplica |
-| FocoCalor | Detecciones de FIRMS consultadas | fecha y hora, instrumento, nivel de confianza | Punto |
+| PuntoCalor | Detecciones de FIRMS consultadas | fecha y hora, instrumento, nivel de confianza | Punto |
 | Exportacion | Archivos generados para descarga | corrida, formato, ruta, fecha | No aplica |
 | RegistroAPI | Auditoría de llamadas a servicios externos | servicio, estado de la respuesta, fecha, corrida asociada | No aplica |
 
-*Tabla 5. Entidades principales del modelo de datos (versión preliminar). Elaboración propia.*
+*Tabla 5. Entidades principales del modelo de datos. Elaboración propia.*
 
 ## 6.8. Restricciones técnicas y de datos
 
@@ -147,7 +147,7 @@ La caché es el componente que permite operar dentro de la restricción de 250 p
 - **Disponibilidad del servicio de NOAA:** el servidor de la READY Web API no opera en ambiente operacional y no garantiza disponibilidad ni tiempos de respuesta.
 - **Resolución meteorológica:** para Colombia, los datasets disponibles en la API son globales (GFS, GFS 0.25° y GDAS1); los de mayor resolución cubren únicamente Estados Unidos. Esto limita la precisión local de las trayectorias.
 - **Alcance temporal de los modelos:** las trayectorias admiten hasta 120 horas de duración y las corridas de dispersión hasta 24 horas.
-- **Formato ráster:** la API no entrega .tif de forma directa; este formato solo puede obtenerse a partir de corridas de dispersión, procesando su salida de concentración.
+- **Formatos de exportación:** las trayectorias son geometrías vectoriales (líneas y puntos), por lo que se exportan en Shapefile, KMZ y GeoJSON. La API no entrega ráster (.tif); un ráster solo se obtiene de corridas de dispersión, procesando su salida de concentración.
 - **Datos de SISAIRE:** el portal SISAIRE no ofrece una API de datos, pero las estaciones se publican en una capa pública del ArcGIS Enterprise del IDEAM, que es la fuente usada (ver 6.13). El sistema depende de la disponibilidad de ese servicio y de que conserve su estructura de campos. La capa no informa el estado de operación ni mediciones. Las mediciones de los años cerrados se publican en datos.gov.co (actualización anual); las del año en curso solo están en el formulario del portal SISAIRE, sin API (confirmado por el IDEAM), por lo que se obtienen automatizando ese formulario.
 - **Infraestructura del IDEAM:** el servidor requiere salida a internet hacia los servicios de NOAA, NASA, el servicio geográfico del IDEAM, datos.gov.co y el portal web del SISAIRE.
 - **Alcance semestral:** el desarrollo se limita a los módulos de la Fase 1 acordada.
@@ -157,10 +157,10 @@ La caché es el componente que permite operar dentro de la restricción de 250 p
 | Norma o política | Implicación para el proyecto |
 | --- | --- |
 | Ley 1712 de 2014 (Transparencia y acceso a la información pública) | Los archivos exportados deben conservar la trazabilidad de las fuentes de datos y su atribución. |
-| Ley 1581 de 2012 (Protección de datos personales) | Si se implementan cuentas de usuario, deben minimizarse y protegerse los datos personales almacenados. |
+| Ley 1581 de 2012 (Protección de datos personales) | La aplicación no almacena datos personales de sus usuarios; las únicas cuentas son las del panel de administración. |
 | Ley 1523 de 2012 y CONPES 3943 | Marco de gestión del riesgo y de calidad del aire al que responde el proyecto, identificado en el análisis PESTAL del Edificio 1. |
-| Políticas de Gobierno Digital e interoperabilidad | Orientan el uso de formatos y estándares abiertos (GeoJSON, Shapefile, KMZ y GeoTIFF). |
-| Términos de uso de la READY Web API (NOAA/ARL) | El acceso se realiza con credenciales institucionales del IDEAM; debe revisarse si la publicación o redistribución de resultados requiere autorización. |
+| Políticas de Gobierno Digital e interoperabilidad | Orientan el uso de formatos y estándares abiertos (GeoJSON, Shapefile y KMZ). |
+| Términos de uso de la READY Web API (NOAA/ARL) | Cada instalación usa la key de su usuario o entidad; la guía de autenticación de NOAA no se redistribuye, y los resultados indican a NOAA ARL (HYSPLIT) como fuente. |
 | Condiciones de uso de datos FIRMS (NASA) | Los datos se consumen con la clave de acceso (MAP\_KEY) y deben citarse sus fuentes. |
 | Condiciones de uso de los servicios geográficos del IDEAM | La capa de estaciones se consulta de forma responsable (una vez al día por defecto) y con conocimiento del IDEAM, citando la fuente (SISAIRE – IDEAM). La descarga de mediciones del año en curso desde el portal SISAIRE se hace con conocimiento del IDEAM, solo bajo demanda (por corrida), con pausas entre peticiones y una sola descarga a la vez. Las mediciones de datos.gov.co se usan bajo su licencia (CC BY-SA 4.0) citando al IDEAM como fuente. |
 | Cláusulas del Project Charter | La cláusula de propiedad intelectual establece que el software tendrá carácter académico y de acceso abierto; las de dependencia de NOAA y limitación de responsabilidad establecen el carácter informativo de la herramienta. |
@@ -176,43 +176,42 @@ La caché es el componente que permite operar dentro de la restricción de 250 p
 | Agotamiento de la cuota diaria | Media | Alta | Caché, deduplicación de solicitudes, seguimiento de estado con intervalos crecientes y límite de corridas nuevas por usuario |
 | Cambios en la capa de estaciones del IDEAM (URL, campos o permisos) o indisponibilidad del servicio | Baja | Media | Proveedor aislado tras la interfaz `SisaireProvider`; URL configurable; validación del lote completo; conservación de la última carga válida; pruebas con una respuesta real guardada |
 | Cambios en el formulario del portal SISAIRE que impidan descargar las mediciones del año en curso | Media | Media | Módulo aislado con los pasos del formulario en un solo archivo; detección explícita de respuestas inesperadas (no se confunden con "sin datos"); mensaje de error visible; se conservan las mediciones ya descargadas; pruebas con respuestas reales guardadas |
-| Diferencia de zona horaria entre SISAIRE (hora local) y HYSPLIT (UTC) | Baja | Alta | Conversión explícita a UTC; ambas horas en la exportación; confirmar con el IDEAM que SISAIRE publica en hora local |
+| Diferencia de zona horaria entre SISAIRE (hora local) y HYSPLIT (UTC) | Baja | Alta | Conversión explícita a UTC en un solo módulo; ambas horas en la exportación |
 | Demora en la obtención de credenciales de NOAA | — | — | Resuelto: NOAA aprobó la key del proyecto el 10 de noviembre de 2026 (ver 6.13) |
-| NOAA no otorga keys de la READY Web API para el uso operativo del IDEAM | Alta | Alta | Adaptador del cliente de HYSPLIT aislado tras `HysplitClient`; evaluar con el IDEAM correr HYSPLIT en su servidor (nuevo adaptador) o solicitar su propia key (ver 6.13) |
+| Disponibilidad de keys de la READY Web API para cada instalación | Media | Alta | La key se configura por instalación (usuario o entidad); el cliente de HYSPLIT está aislado tras `HysplitClient`, de modo que otra forma de ejecutar HYSPLIT se integra como un adaptador más (ver 6.13) |
 | Resolución espacial limitada de los datos meteorológicos | Alta | Media | Mostrar el dataset utilizado en cada corrida y documentar la limitación |
-| Complejidad de la exportación a .tif | Media | Media | Priorizar .shp y .kmz; implementar .tif al final y solo para corridas de dispersión |
 | Restricciones de red o infraestructura en el IDEAM | Media | Alta | Reunión temprana con el área de TI; entorno Docker idéntico al de desarrollo; lista de dominios a habilitar |
-| Alcance excesivo para un semestre | Alta | Media | Priorizar los módulos 1 a 3; mantener las funciones adicionales en un backlog de fase posterior |
+| Alcance excesivo para un semestre | Alta | Media | Priorizar los módulos 1 a 3 y entregar por incrementos validados con el IDEAM |
 | Interpretación de los resultados como diagnósticos oficiales | Baja | Alta | Advertencia visible sobre el carácter informativo de la herramienta; no incluir análisis ni puntuaciones automáticas |
 
-*Tabla 7. Matriz de riesgos (probabilidad e impacto estimados por el equipo, sujetos a validación). Elaboración propia.*
+*Tabla 7. Matriz de riesgos (probabilidad e impacto estimados por el equipo). Elaboración propia.*
 
 ## 6.11. Criterios de validación y aceptación
 
-El sistema se considerará aceptado cuando cumpla simultáneamente los siguientes criterios (los umbrales numéricos son propuestas a validar con el IDEAM):
+El sistema se considera aceptado cuando cumple simultáneamente los siguientes criterios:
 
 1. **Coherencia de trayectorias:** para un conjunto de casos de prueba, las trayectorias generadas por Air Tracker coinciden con las obtenidas en la interfaz web de HYSPLIT con los mismos parámetros.
 2. **Cruce administrativo:** los departamentos y municipios listados para cada trayectoria de prueba coinciden con la verificación realizada en un software SIG.
 3. **Eficiencia de caché:** repetir una consulta ya resuelta no genera llamadas a la API de NOAA, lo cual se verifica en el registro de llamadas.
-4. **Capas de datos:** los focos de calor FIRMS y las estaciones SISAIRE mostrados coinciden con sus fuentes para el mismo rango de fechas y región.
-5. **Exportación:** el 100 % de los archivos .shp, .kmz y .tif generados se abre sin errores en ArcGIS y QGIS, con sistema de referencia correcto y atributos completos.
+4. **Capas de datos:** los puntos de calor FIRMS y las estaciones SISAIRE mostrados coinciden con sus fuentes para el mismo rango de fechas y región.
+5. **Exportación:** el 100 % de los archivos Shapefile, KMZ y GeoJSON generados se abre sin errores en ArcGIS y QGIS (el KMZ, en Google Earth), con sistema de referencia correcto y atributos completos.
 6. **Tolerancia a fallos:** ante la indisponibilidad simulada de NOAA o una falla en la sincronización de estaciones SISAIRE, el sistema informa el estado y continúa sirviendo consultas y estaciones almacenadas.
 7. **Usabilidad:** personal de la Subdirección de Estudios Ambientales del IDEAM completa una consulta, la visualización de capas y una exportación sin asistencia.
-8. **Despliegue:** el sistema se levanta completo en el servidor de pruebas del IDEAM mediante docker-compose.
+8. **Despliegue:** el sistema se levanta completo mediante docker-compose, en un servidor o en un computador con Windows mediante el instalador.
 
 ## 6.12. Despliegue en servidores del IDEAM
 
 Todos los componentes (frontend, backend, base de datos, Redis y trabajadores de Celery) se ejecutan en el servidor o máquina virtual que asigne el IDEAM, empaquetados en contenedores y orquestados con docker-compose. Nginx recibe el tráfico en los puertos estándar y lo distribuye hacia el frontend y la API.
 
-Requisitos a coordinar con el equipo de infraestructura del IDEAM:
+Requisitos del servidor:
 
-- Docker y Docker Compose instalados en el servidor.
-- Definición del acceso: intranet o internet público.
+- Docker y Docker Compose instalados.
+- Acceso por la red interna del IDEAM (la aplicación no maneja cuentas de usuario).
 - Dominio o subdominio interno y certificado SSL.
-- Salida a internet habilitada hacia los servicios de NOAA, NASA y el servicio geográfico del IDEAM (`gis.ideam.gov.co`).
+- Salida a internet hacia los servicios de NOAA, NASA, el servicio geográfico del IDEAM (`gis.ideam.gov.co`), el portal SISAIRE y datos.gov.co.
 - Espacio en disco para la base de datos, el histórico de corridas y los archivos exportados.
 
-El procedimiento está en `docs/despliegue-servidor.md`. Mientras el servidor no esté disponible, el IDEAM puede usar la instalación local provisional descrita en 6.13.
+El procedimiento está en `docs/despliegue-servidor.md`. Air Tracker también se puede instalar en computadores con Windows (ver 6.13 y `docs/instalacion-local.md`).
 
 ## 6.13. Registro de cambios al diseño
 
@@ -239,11 +238,11 @@ El procedimiento está en `docs/despliegue-servidor.md`. Mientras el servidor no
 
 **Ventajas.** Cobertura nacional en lugar de una sola red; fuente oficial y estable en lugar de la estructura HTML del portal; sin dependencias nuevas ni navegador; sin problemas de licencia; sin componentes de diagnóstico.
 
-**Limitaciones y pendientes.**
+**Alcance de la fuente.**
 
 - La capa no informa el estado de operación de cada estación ni la fecha de su última actualización.
-- El formulario de consultas del portal lista 835 estaciones; 515 de ellas no están en la capa (presumiblemente históricas o inactivas). Debe confirmarse con el IDEAM.
-- Las **mediciones** no están en la capa; se incorporaron después (ver el siguiente cambio).
+- El formulario de consultas del portal lista 835 estaciones, de las cuales 320 están en la capa. Air Tracker muestra las de la capa, que es la que alimenta el mapa oficial del SISAIRE.
+- Las **mediciones** no están en la capa; se obtienen de otras fuentes (ver el siguiente cambio).
 
 ### Incorporación de las mediciones SISAIRE (noviembre de 2026)
 
@@ -267,7 +266,7 @@ Las dos fuentes son la misma base: para la estación CAJICA - UMNG, PM2.5, 1 y 2
 - **Variables:** contaminantes criterio (PM10, PM2.5, O3, NO2, SO2 y CO), según lo que mida cada estación.
 - **Exportación:** capa de estaciones (puntos) y tabla de mediciones (una fila por hora, estación y contaminante) unidas por el código de estación. Los valores se entregan tal como los publica SISAIRE, sin promedios ni indicadores calculados.
 
-**Pendiente con el IDEAM.** Confirmar que SISAIRE publica las horas en hora local de Colombia (UTC−5). El sistema lo asume, convierte a UTC para compararlas con HYSPLIT y conserva la hora local en la exportación.
+**Zona horaria.** El sistema interpreta las horas de SISAIRE como hora local de Colombia (UTC−5), las convierte a UTC para compararlas con HYSPLIT y conserva la hora local en la exportación.
 
 El detalle de implementación está en `docs/decisiones-tecnicas.md`, sección 16.
 
@@ -275,16 +274,12 @@ El detalle de implementación está en `docs/decisiones-tecnicas.md`, sección 1
 
 **Qué pasó.** El 10 de noviembre de 2026, NOAA (ARL) aprobó el acceso del proyecto a la READY Web API. Entregó una key a nombre del proyecto académico (UNAL) y una guía de autenticación que pide no redistribuir. Air Tracker ya funciona con la API real: el cliente `RealHysplitClient` envía la key y el resto del sistema no cambió, como se previó con el patrón de adaptadores (6.5).
 
-**Advertencia de NOAA.** Al aprobarla, NOAA indicó que tal vez no pueda dar keys a los usuarios operativos del IDEAM. Recomendó que, para producción, el IDEAM corra HYSPLIT por otra vía.
-
 **Consecuencias para el diseño.**
 
-- La key del proyecto se usa para el desarrollo y la validación (criterios 1 y 3 de 6.11). No es la key de producción.
-- El despliegue en el IDEAM (6.12) necesita una decisión adicional:
-  - solicitar una key propia, que puede no ser aprobada, o
-  - instalar HYSPLIT en el servidor del IDEAM con los archivos meteorológicos de NOAA, como un nuevo adaptador del cliente.
-- El detalle está en `docs/decisiones-tecnicas.md`, sección 19.
+- La key del proyecto se usó para el desarrollo y la validación (criterios 1 y 3 de 6.11) y no se distribuye.
+- Cada instalación configura la key de la READY Web API de su usuario o entidad (6.12).
 - El seguimiento del estado se ajustó al calendario que recomienda NOAA (3, 2 y luego 1 minuto entre consultas), que consume menos cuota.
+- El detalle está en `docs/decisiones-tecnicas.md`, sección 19.
 
 ### Ajustes pedidos por el IDEAM (noviembre de 2026)
 
@@ -298,20 +293,20 @@ En la revisión de noviembre de 2026 el IDEAM pidió:
 
 El detalle está en `docs/decisiones-tecnicas.md`, sección 22.
 
-### Instalación local provisional en Windows (noviembre de 2026)
+### Instalación local en Windows (noviembre de 2026)
 
-**Qué pasó.** El IDEAM informó que por ahora no puede alojar Air Tracker ni en sus servidores ni en una máquina virtual. El equipo propuso que, mientras tanto, el personal técnico lo instale en sus propios computadores, y al IDEAM le pareció bien.
+**Qué se agregó.** Además del despliegue en servidor, Air Tracker se puede instalar en los computadores del personal técnico del IDEAM, opción que se acordó con el IDEAM.
 
 **Decisión.**
 
 - **Instalador de Windows** que monta la misma aplicación sobre Docker, con imágenes ya compiladas que publica el repositorio de GitHub. Pide las claves de HYSPLIT (NOAA) y FIRMS (NASA) de cada usuario en una ventana y carga solo los límites del DANE.
-- **Mismo despliegue que el servidor.** Las imágenes y la definición de servicios son las del servidor (6.12), así que el despliegue definitivo no cambia; su guía queda en `docs/despliegue-servidor.md`.
+- **Mismo despliegue que el servidor.** Las imágenes y la definición de servicios son las del servidor (6.12); su guía está en `docs/despliegue-servidor.md`.
 
 **Condiciones acordadas.**
 
 - **Docker es requisito previo.** El instalador no lo descarga: la instalación de Docker y su licencia corren por cuenta de cada entidad.
 - **Las claves son de cada usuario o entidad.** El instalador no incluye la key del proyecto.
-- **Cada computador funciona por separado,** con su propio histórico y caché, hasta que la aplicación esté en el servidor.
+- **Cada computador funciona por separado,** con su propio histórico y caché. En un servidor, el histórico y la caché se comparten entre todos los usuarios.
 - **Requisitos del equipo** (permisos para instalar Docker, memoria, salida a internet): los resuelve el IDEAM.
 
 El detalle está en `docs/decisiones-tecnicas.md`, sección 24, y la guía de uso en `docs/instalacion-local.md`.

@@ -9,7 +9,7 @@ Aplicación web interactiva (geovisor) que muestra en un solo mapa:
 - Focos de calor / incendios activos de FIRMS (NASA).
 - Estaciones de calidad del aire de SISAIRE (IDEAM).
 
-Además identifica los departamentos y municipios (DANE) que atraviesa una trayectoria y exporta resultados a SIG (.shp, .kmz, .tif).
+Además identifica los departamentos y municipios (DANE) que atraviesa una trayectoria y exporta resultados a SIG (Shapefile, KMZ y GeoJSON).
 
 **Usuarios:** personal técnico con conocimiento previo en calidad del aire (no ciudadanía general). La app se desplegará en servidores propios del IDEAM.
 
@@ -17,7 +17,7 @@ Además identifica los departamentos y municipios (DANE) que atraviesa una traye
 
 - Solo superpone y presenta información. No hace análisis estadístico, correlación, puntuaciones, atribución causal ni diagnósticos automáticos. Esa interpretación es del usuario experto.
 - Debe mostrar un aviso visible de que es una herramienta informativa y no un pronunciamiento oficial.
-- El software es de código abierto.
+- El software es de código abierto (licencia MIT, archivo `LICENSE`).
 
 ## Arquitectura decidida
 
@@ -31,8 +31,8 @@ Aplicación desacoplada: frontend SPA + API REST, todo en contenedores (docker-c
 | Servidor de aplicación | Gunicorn |
 | Tareas asíncronas | Celery + Redis (y Celery Beat para tareas programadas) |
 | Base de datos | PostgreSQL + PostGIS |
-| Procesamiento geoespacial | GDAL, GeoPandas, Rasterio |
-| Archivos exportados | Disco local o MinIO (por definir con el IDEAM) |
+| Procesamiento geoespacial | GDAL (vía GeoDjango) |
+| Archivos exportados | Disco local (volumen `exports` de Docker) |
 
 **Por qué Django (no FastAPI):** GeoDjango da consultas espaciales nativas sobre PostGIS, trae panel de administración, autenticación y migraciones. La asincronía con NOAA la maneja Celery, no el framework web.
 
@@ -41,13 +41,13 @@ Aplicación desacoplada: frontend SPA + API REST, todo en contenedores (docker-c
 ### HYSPLIT — READY Web API (NOAA/ARL) — KEY DEL PROYECTO (UNAL) DESDE EL 10 DE NOVIEMBRE DE 2026
 - `RealHysplitClient` envía la key en el encabezado `Ready-API-Key` (`HYSPLIT_MODE=live`, `HYSPLIT_API_KEY` en `.env`). El cliente simulado sigue disponible para pruebas sin consumir cuota.
 - La guía de autenticación de NOAA no se versiona: NOAA pide no redistribuirla. La key nunca va en git, en registros ni en mensajes.
-- **NOAA aprobó la key para el proyecto académico y advirtió que tal vez no pueda dar keys a los usuarios operativos del IDEAM**: para producción el IDEAM debería correr HYSPLIT por otra vía (ver docs/decisiones-tecnicas.md, sección 19).
+- **La key del proyecto académico (UNAL) es solo para desarrollo y validación y no se distribuye.** Cada instalación (servidor o computador) configura la key de su usuario o entidad (ver docs/decisiones-tecnicas.md, sección 19).
 - Endpoints principales: `POST /api/v1/traj` (trayectorias), `/api/v1/disp` (dispersión), `/api/v1/sounding` (sondeos). La referencia oficial es `docs/READY_Web_API_User_Guide_v0.7.0.pdf`; consultarla antes de implementar el cliente real.
 - Es asíncrona: se crea la solicitud, se recibe un `uuid`, se consulta el estado (QUEUED, RUNNING, COMPLETED, etc.) y se descarga un zip con resultados.
-- Trayectorias: `direction` forward/backward, duración hasta 120 h, hasta 3 alturas por corrida, salida en gif/kmz/shp. Dispersión: hasta 24 h; produce `cdump` (base del .tif).
+- Trayectorias: `direction` forward/backward, duración hasta 120 h, hasta 3 alturas por corrida, salida en gif/kmz/shp. Dispersión: hasta 24 h; produce `cdump` (Air Tracker no usa corridas de dispersión).
 - Datasets útiles para Colombia: GFS (1°), GFS0p25 (0.25°), GDAS1 (histórico desde dic. 2004). Los de alta resolución son solo de EE. UU.
 - **Límite de 250 llamadas por día por usuario**; las consultas de estado y las descargas también cuentan. El servidor no es operacional (sin garantía de disponibilidad).
-- La key se solicitó a arl.webmaster@noaa.gov (titular: Gabriel Jaime Herrera Alfaro, UNAL).
+- La key se solicita a NOAA (ARL) en arl.webmaster@noaa.gov.
 - Seguimiento del estado con el calendario que recomienda NOAA: 3 min, 2 min y luego cada minuto (`HYSPLIT_POLL_SCHEDULE_SECONDS`).
 
 ### FIRMS (NASA) — disponible, gratuito
@@ -71,7 +71,7 @@ Aplicación desacoplada: frontend SPA + API REST, todo en contenedores (docker-c
 
 Cada fuente externa se accede mediante una interfaz con dos implementaciones, seleccionable por variable de entorno:
 
-- `HysplitClient`: `RealHysplitClient` (cuando haya key) y `MockHysplitClient` (devuelve trayectorias de ejemplo con geometría realista). Variable: `HYSPLIT_MODE=mock|live`.
+- `HysplitClient`: `RealHysplitClient` (READY Web API, con key) y `MockHysplitClient` (devuelve trayectorias de ejemplo con geometría realista). Variable: `HYSPLIT_MODE=mock|live`.
 - `SisaireProvider`: `ArcgisSisaireProvider` (capa oficial del IDEAM) y `FixtureSisaireProvider` (datos de ejemplo, para pruebas o trabajo sin conexión). Variable: `SISAIRE_MODE=arcgis|fixture`.
 - `FirmsClient`: implementación real desde ya.
 
@@ -86,7 +86,7 @@ La lógica de negocio solo conoce las interfaces. Cambiar de mock a real no debe
 - Retrotrayectorias con datos archivados y fechas pasadas: caché indefinida. Corridas con pronóstico: vigencia configurable.
 - Todo llamado a servicios externos se registra (tabla de auditoría) para controlar la cuota.
 
-## Modelo de datos (preliminar)
+## Modelo de datos
 
 | Entidad | Uso |
 | --- | --- |
@@ -97,7 +97,7 @@ La lógica de negocio solo conoce las interfaces. Cambiar de mock a real no debe
 | SisaireStation (EstacionSISAIRE) | Estaciones de calidad del aire |
 | SisaireMeasurement (MedicionSISAIRE) | Medición horaria por estación y contaminante (UTC) |
 | MeasurementCoverage | Días ya consultados por estación (caché de mediciones) |
-| FireHotspot (FocoCalor) | Detecciones FIRMS consultadas |
+| FireHotspot (PuntoCalor) | Detecciones FIRMS consultadas |
 | Export (Exportacion) | Archivos generados |
 | ApiLog (RegistroAPI) | Auditoría de llamadas externas |
 
@@ -127,7 +127,7 @@ Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, fron
 - Barra lateral tipo rail de iconos con paneles flotantes (origen, corrida, resultados, puntos de calor, estaciones); el estado de la corrida y los errores de cada capa se ven en badges sin expandir (docs/decisiones-tecnicas.md, sección 21).
 - Ajustes de la revisión del IDEAM de noviembre de 2026 (docs/decisiones-tecnicas.md, sección 22): radio ajustable por corrida (1 a `RUN_BUFFER_MAX_KM` km) para puntos de calor y estaciones, en el mapa, las tablas y las exportaciones; archivo meteorológico usado (por ejemplo `gdas1.feb25.w3`), leído del `tdump`; perfil vertical al inicio de la tabla de atributos; terminología "Trayectoria (forward)" y "puntos de calor" (en vez de "focos").
 
-- Instalador de Windows para uso local provisional mientras el IDEAM no tiene servidor (docs/decisiones-tecnicas.md, sección 24):
+- Instalador de Windows para uso local (docs/decisiones-tecnicas.md, sección 24):
   - `AirTracker-Setup-X.Y.Z.exe` (Inno Setup) monta Air Tracker sobre Docker, que es requisito previo y no se incluye.
   - Pide las claves de HYSPLIT y FIRMS de cada usuario en una ventana del lanzador `deploy/windows/air-tracker.ps1`.
   - Trae los límites del DANE, que se cargan solos (`DANE_LOAD_ON_START`).
@@ -135,7 +135,9 @@ Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, fron
   - Se publica con una etiqueta `vX.Y.Z` (`.github/workflows/release.yml`).
   - Guías: docs/instalacion-local.md, docs/despliegue-servidor.md y docs/publicar-version.md.
 
-Quedan para después: validar corridas reales contra la web de HYSPLIT, definir cómo correrá HYSPLIT en producción en el IDEAM, exportación .tif (requiere corridas de dispersión), autenticación y despliegue en el servidor del IDEAM (guía en docs/despliegue-servidor.md).
+- Carga de corridas en lote desde Excel (hasta `HYSPLIT_BATCH_MAX_ROWS`, todo o nada y con control de cuota; docs/decisiones-tecnicas.md, sección 18).
+- Corridas reales validadas contra la web de READY (docs/testing-hysplit-runs-api-vs-web/validacion-hysplit.md).
+- Despliegue en servidor con HTTPS: docs/despliegue-servidor.md.
 
 ## Cómo trabajar en el repositorio
 
@@ -145,16 +147,12 @@ Quedan para después: validar corridas reales contra la web de HYSPLIT, definir 
 - Migraciones: `docker compose exec backend python manage.py makemigrations` (usar `--noinput` en scripts) y `migrate`.
 - Cada decisión de implementación no evidente se registra en docs/decisiones-tecnicas.md.
 
-## Pendientes con el IDEAM
+## Operación
 
-- Cómo correrá HYSPLIT en producción: NOAA advirtió que tal vez no dé keys de la READY Web API a los usuarios operativos del IDEAM. Opciones: pedirla de todos modos, o correr HYSPLIT en el servidor del IDEAM (nuevo adaptador del cliente).
-- Confirmar que la capa "Estaciones Calidad del Aire" es la fuente oficial que debe usar Air Tracker, y qué son las 515 estaciones que lista el portal SISAIRE y no están en la capa.
-- Confirmar que SISAIRE publica las horas en hora local de Colombia (UTC−5); el sistema lo asume para convertir a UTC.
-- Mecanismo de autenticación (si lo habrá) y política de acceso (intranet o público).
-- Almacenamiento de archivos (disco local o MinIO) y requisitos del servidor (Docker, dominio, SSL, salida a internet hacia NOAA, NASA y el portal SISAIRE).
-- Si la dispersión (necesaria para el .tif) entra en la primera fase.
-- Límite de cuota para corridas en lote: serie cada N horas y carga de coordenadas desde TXT, CSV o Excel (pedidas en la reunión del 22 de septiembre de 2026). No se implementan hasta acordarlo.
-- Si al elegir un municipio el origen debe ser el centroide (actual) o el casco urbano (capa `MGN_URB_AREA_CENSAL`); ver docs/decisiones-tecnicas.md, sección 12.
+- Acceso: la aplicación no maneja cuentas de usuario; en un servidor se publica en la red interna del IDEAM (plantilla HTTPS en `nginx/production.conf`).
+- Horas de SISAIRE: se interpretan como hora local de Colombia (UTC−5) y se convierten a UTC (`COLOMBIA_TZ`).
+- Estaciones: las de la capa "Estaciones Calidad del Aire", que alimenta el mapa oficial del SISAIRE.
+- Origen por municipio: centroide del MGN (o un punto interior si el centroide cae fuera); ver docs/decisiones-tecnicas.md, sección 12.
 
 ## Documentación de referencia
 
@@ -162,4 +160,5 @@ Quedan para después: validar corridas reales contra la web de HYSPLIT, definir 
 - Guía oficial de la API de HYSPLIT: docs/READY_Web_API_User_Guide_v0.7.0.pdf
 - Decisiones de implementación (caché, cuota, FIRMS, SISAIRE, DANE, exportación): docs/decisiones-tecnicas.md
 - Instalación local y uso: README.md
+- Manual de usuario (IDEAM): docs/manual-de-usuario.md. Si cambia la interfaz, actualizarlo junto con `frontend/src/help.ts`.
 - Instalación y uso de Docker: docs/guia-docker.md

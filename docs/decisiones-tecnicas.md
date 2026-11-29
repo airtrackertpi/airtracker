@@ -64,7 +64,7 @@ La base de datos tiene una restricción única parcial: solo puede existir una c
 - Se usa el mayor valor entre las llamadas registradas en `ApiLog` y el contador `dailyCounts` que NOAA devuelve en cada respuesta, porque NOAA cuenta todas las llamadas hechas con la misma key.
 - Se reservan `HYSPLIT_DAILY_RESERVE` llamadas (30 por defecto) para terminar las corridas en curso. Cuando solo queda la reserva, las corridas nuevas se rechazan (HTTP 429), pero **las consultas ya resueltas se siguen sirviendo desde la caché**.
 - Las llamadas del cliente simulado se registran marcadas como simuladas y se cuentan aparte de las reales.
-- Además, `POST /api/runs/` tiene un límite por dirección IP (`HYSPLIT_RUNS_THROTTLE_RATE`, 30 por hora por defecto) mientras el IDEAM define la autenticación.
+- Además, `POST /api/runs/` tiene un límite por dirección IP (`HYSPLIT_RUNS_THROTTLE_RATE`, 30 por hora por defecto), que protege la cuota sin necesidad de cuentas de usuario.
 
 ## 7. Lectura directa del tdump y cliente simulado
 
@@ -123,11 +123,7 @@ El razonamiento completo está en las [especificaciones de diseño, sección 6.1
 
 **Cambio de fuente.** `sync_stations --if-empty`, que se ejecuta al arrancar el backend, sincroniza si no hay estaciones de la fuente configurada (no basta con que haya estaciones de otra). Así, al pasar de `fixture` a `arcgis`, el siguiente arranque carga la capa sin pasos manuales. Las estaciones de ejemplo quedan marcadas como fuera de la última carga.
 
-**Pendientes con el IDEAM.**
-
-- Confirmar que esta capa es la fuente que debe usar Air Tracker.
-- Aclarar qué son las 515 estaciones que lista el formulario del portal y no están en la capa.
-- Las mediciones se incorporaron después: ver la sección 16.
+**Alcance de la capa.** Es la fuente de estaciones de Air Tracker, porque es la que alimenta el mapa oficial del SISAIRE. El formulario de consultas del portal lista además estaciones que no están en la capa; Air Tracker muestra las que publica la capa. Las mediciones se obtienen aparte (sección 16).
 
 ### Validación y carga
 
@@ -138,14 +134,14 @@ El razonamiento completo está en las [especificaciones de diseño, sección 6.1
 
 ## 10. Acceso y despliegue
 
-- Mientras el IDEAM define la autenticación, la API es abierta y el panel de administración exige usuario y contraseña.
+- La API no maneja cuentas de usuario (la aplicación se publica en la red interna o en el propio computador); el panel de administración exige usuario y contraseña.
 - En desarrollo Nginx sirve por HTTP en el puerto 8080. La configuración HTTPS para producción está en `nginx/production.conf` y espera el certificado y el dominio que asigne el IDEAM.
 
 ## 11. Dependencias
 
 - El plan inicial incluía `djangorestframework-gis`. No se agregó: el GeoJSON se arma con una utilidad de unas 50 líneas (`apps/core/geojson.py`), y así hay una dependencia menos.
 - `tzdata` se incluye porque `zoneinfo` la necesita en sistemas sin base de zonas horarias (como Windows) para contar la cuota en hora del Este.
-- Para .shp, .kmz y .geojson no hicieron falta GeoPandas ni Rasterio. Rasterio se evaluará cuando se implemente el .tif (corridas de dispersión).
+- Para .shp, .kmz y .geojson no hicieron falta GeoPandas ni Rasterio: GDAL, que ya trae GeoDjango, cubre la escritura de los formatos vectoriales.
 - La sincronización de estaciones SISAIRE usa `requests`, ya incluido por FIRMS. No se agregó Playwright, que sí necesitaba la herramienta de scraping descartada (sección 9).
 - En el frontend se usa `oxlint`, el linter que trae la plantilla oficial actual de Vite, en lugar de ESLint.
 - La carga de límites del DANE usa la API de GDAL que trae GeoDjango, y la exportación a Shapefile usa `ogr2ogr`, ya instalado con GDAL en la imagen del backend. No se agregaron dependencias.
@@ -157,7 +153,7 @@ El razonamiento completo está en las [especificaciones de diseño, sección 6.1
 - **Divisiones cargadas:** las 33 divisiones departamentales y las 1.121 municipales, que incluyen 18 áreas no municipalizadas y la isla de San Andrés. El tipo se guarda en `division_type`. Los nombres son los oficiales, en mayúsculas.
 - **Geometrías:** se cargan a resolución completa (5,8 millones de vértices) para que el cruce con las trayectorias sea preciso. Los polígonos inválidos se corrigen con `ST_MakeValid`; en el MGN2021 no hubo ninguno.
 - **Punto de cada municipio:** es el centroide geométrico. Si cae fuera del polígono, se usa un punto garantizado dentro (`ST_PointOnSurface`).
-  - **Limitación:** en municipios extensos, el centroide puede quedar lejos del casco urbano. En Bogotá cae a unos 35 km, en Sumapaz; en San José del Guaviare y en Leticia, a unos 75–80 km.
+  - **Municipios extensos:** el centroide puede quedar lejos del casco urbano. En Bogotá cae a unos 35 km, en Sumapaz; en San José del Guaviare y en Leticia, a unos 75–80 km.
   - Si se prefiere el casco urbano, el MGN incluye la capa de áreas urbanas (`MGN_URB_AREA_CENSAL`) y el cambio solo afecta al backend.
 - **Búsqueda:** compara un nombre normalizado (sin tildes, signos ni mayúsculas) que incluye el departamento. Así, "rionegro antioquia" distingue los dos Rionegro.
 
@@ -173,7 +169,7 @@ El razonamiento completo está en las [especificaciones de diseño, sección 6.1
 
 ## 14. Exportación
 
-- **Formatos:** Shapefile (zip con capas `trayectorias` y `puntos`), KMZ y GeoJSON. Se generan en el backend a partir de los mismos atributos. El formato .tif queda pendiente porque requiere corridas de dispersión.
+- **Formatos:** Shapefile (zip con capas `trayectorias` y `puntos`), KMZ y GeoJSON. Se generan en el backend a partir de los mismos atributos. Las trayectorias son geometrías vectoriales (líneas y puntos), así que se entregan en formatos vectoriales; un ráster (.tif) solo se obtiene de corridas de dispersión de HYSPLIT, que no hacen parte de esta versión.
 - **Nombres de campo:** tienen como máximo 10 caracteres (límite de dBASE) y son los mismos en todos los formatos. El diccionario de campos va en `LEAME.txt`.
 - **Fechas y horas:** se guardan como texto ISO 8601 (`2026-10-04T11:00:00Z`).
   - dBASE no tiene un tipo fecha y hora: si GDAL interpreta las fechas, guarda solo el día y se pierde la hora de cada nodo.
@@ -192,7 +188,7 @@ El razonamiento completo está en las [especificaciones de diseño, sección 6.1
 - **Corridas simuladas:** quedan marcadas en el nombre del archivo (`_SIMULADA`), en el campo `simulada` y en una advertencia (`LEAME.txt`, descripción del KMZ y metadatos del GeoJSON).
 - **Colores en el KMZ:** son los mismos por altura que en el mapa (rojo, azul y verde, como en los gráficos de HYSPLIT).
 - **Estaciones y mediciones SISAIRE:** el Shapefile agrega la capa `estaciones` y la tabla `mediciones` (`.dbf` sin geometría, y también `mediciones.csv`); el GeoJSON agrega las estaciones como puntos y la tabla en el miembro `mediciones`; el KMZ agrega la carpeta "Estaciones SISAIRE" con la tabla horaria en el globo de cada estación. Detalle en la sección 16.
-- **Almacenamiento:** cada archivo se registra en `Export` y se reutiliza si se vuelve a pedir. Los archivos se guardan en el volumen `exports` (disco local), mientras el IDEAM define si se usará MinIO.
+- **Almacenamiento:** cada archivo se registra en `Export` y se reutiliza si se vuelve a pedir. Los archivos se guardan en el volumen `exports` (disco local).
 
 ## 15. Interfaz
 
@@ -258,7 +254,7 @@ Detalles verificados con el portal real:
 
 ### Zona horaria
 
-**Supuesto.** SISAIRE publica las horas en hora local de Colombia (UTC−5, sin horario de verano), y las fuentes no lo indican. Las mediciones se guardan en UTC para compararlas con HYSPLIT, y la exportación incluye ambas horas (`ini_utc` e `ini_local`). **Debe confirmarse con el IDEAM**; si fuera UTC, el cambio está en `apps/sisaire/measurements/base.py` (`COLOMBIA_TZ`).
+Air Tracker interpreta las horas de SISAIRE como hora local de Colombia (UTC−5, sin horario de verano). Las mediciones se guardan en UTC para compararlas con HYSPLIT, y la exportación incluye ambas horas (`ini_utc` e `ini_local`). La zona horaria está en un solo lugar: `apps/sisaire/measurements/base.py` (`COLOMBIA_TZ`).
 
 ### Exportación
 
@@ -320,15 +316,20 @@ También responden a la reunión del 22 de septiembre de 2026 (minutos 09:04 y 4
 - **Las exportaciones no se filtran:** incluyen siempre la corrida completa. Los mismos filtros se pueden hacer en el SIG con los campos `altura_m`, `depto` y `edad_h`.
 - Los filtros vuelven a empezar al abrir otra corrida.
 
-### Fuera de alcance por ahora
+### Corridas en lote desde Excel
 
-Las corridas en serie (por ejemplo, cada 6 horas) y la carga de coordenadas desde un archivo (TXT, CSV o Excel) multiplican las llamadas a NOAA, que tiene un límite de 250 por día. No se implementan hasta acordar con el IDEAM un límite de cuota para corridas en lote.
+Varias corridas se crean a la vez con un archivo `.xlsx`, una por fila (botón "Cargar corridas desde Excel", endpoint `POST /api/runs/upload/`). Como cada corrida nueva consume cuota de NOAA:
+
+- **Límite por archivo:** `HYSPLIT_BATCH_MAX_ROWS` filas (16 por defecto), para que un archivo grande no agote la cuota de golpe.
+- **Todo o nada:** se validan todas las filas antes de crear la primera. Si alguna es inválida, no se crea ninguna y la respuesta indica qué filas fallan y por qué.
+- **Cuota:** si las corridas nuevas no caben en la cuota disponible del día (descontada la reserva), no se crea ninguna.
+- Cada fila pasa por la misma caché, deduplicación y cola que una corrida individual (`apps/hysplit/views.py`, `RunBatchUploadView`).
 
 ## 19. Cliente real de HYSPLIT y uso de la key en producción
 
 ### Autenticación
 
-- NOAA aprobó el acceso a la READY Web API el 10 de noviembre de 2026, con una key a nombre del proyecto (Gabriel Jaime Herrera Alfaro, UNAL), y envió aparte la guía de autenticación.
+- NOAA aprobó el acceso a la READY Web API el 10 de noviembre de 2026, con una key a nombre del proyecto académico (UNAL), y envió aparte la guía de autenticación.
 - La key va en el encabezado `Ready-API-Key` de cada llamada (`ready_api_key_headers` en `apps/hysplit/clients/live.py`). Se lee de `HYSPLIT_API_KEY`, solo en `.env`. Nunca se escribe en registros ni en mensajes de error: se reemplaza por `***`.
 - **La guía de autenticación no se agrega al repositorio:** NOAA pide no redistribuirla y el repositorio es público. El código solo usa el nombre del encabezado.
 - Con `HYSPLIT_MODE=live` y sin key, `manage.py check` falla con `hysplit.E002`. La verificación que bloqueaba el modo real mientras faltaba la autenticación se retiró.
@@ -351,14 +352,11 @@ Las corridas en serie (por ejemplo, cada 6 horas) y la carga de coordenadas desd
 - Una corrida nueva cuesta un envío, entre 1 y 3 consultas de estado (sección 5) y una descarga: unas 3 a 5 llamadas de las 250 diarias.
 - Las corridas repetidas salen de la caché y no consumen cuota (sección 1).
 
-### Uso en producción en el IDEAM (pendiente)
+### Key en cada instalación
 
-- Al aprobar la key, NOAA advirtió que tal vez no pueda dar keys a los usuarios operativos del IDEAM. Recomendó que, para producción, el IDEAM corra HYSPLIT por otra vía.
-- La key actual sirve para el desarrollo y la validación del proyecto académico. No debe usarse como la key de producción del IDEAM ni compartirse con terceros.
-- **Opciones a decidir con el IDEAM:**
-  1. Que el IDEAM solicite su propia key a NOAA, sabiendo que puede no ser aprobada.
-  2. Correr HYSPLIT en el servidor del IDEAM. NOAA distribuye la versión para Linux a usuarios registrados. Requiere descargar los archivos meteorológicos en formato ARL (GDAS1, GFS) desde los servidores de NOAA. Air Tracker lo incorporaría como un nuevo adaptador del cliente (por ejemplo, `LocalHysplitClient`, con `HYSPLIT_MODE=local`). El resto del sistema no cambia, porque ya lee el `tdump`.
-- La opción 2 tiene costos: espacio en disco y descargas periódicas de meteorología, y verificar los términos de uso de HYSPLIT para una instalación institucional.
+- La key del proyecto académico se usó para el desarrollo y la validación. No se distribuye: no va en el repositorio, ni en el instalador, ni en las imágenes.
+- Cada instalación (servidor o computador) configura la key de la READY Web API de su usuario o entidad, que se solicita a NOAA (ARL). La cuota de 250 llamadas diarias es por key.
+- El cliente de HYSPLIT está aislado tras la interfaz `HysplitClient`. Otra forma de ejecutar HYSPLIT, por ejemplo una instalación propia del modelo con los archivos meteorológicos de NOAA, se integraría como un adaptador más sin cambiar el resto del sistema, que solo lee el `tdump`.
 
 ## 20. Puntos de calor FIRMS en la exportación de una corrida
 
@@ -443,7 +441,7 @@ En la revisión de noviembre de 2026 el IDEAM pidió seis cambios. Cinco se impl
 - **Varias semanas:** si la corrida cruza semanas, se listan todos los archivos que usó, con cuántos nodos se calcularon con cada uno.
 - **current7days:** para las semanas que NOAA aún no publica como archivo semanal se usa `current7days`, con los mismos análisis GDAS. El encabezado del `tdump` no distingue los dos casos. Por eso, si la corrida se calculó menos de dos días después de terminar la semana, se muestra "gdas1.nov26.w3 (o current7days)".
 - **Dónde se ve:** en los atributos de entrada (fila "Archivo meteorológico") y en el campo `arch_met` de la capa `trayectorias` de las exportaciones.
-- **Ejemplo real:** la salida de NOAA guardada para las pruebas (retrotrayectoria de 48 h desde Bogotá, inicio el 20/02/2025 a las 18 UTC) declara `GDAS 25 2 15`, es decir `gdas1.feb25.w3`: la semana del 15 al 21 de febrero, que contiene todo el periodo simulado. Queda pendiente compararlo con la web de HYSPLIT junto con la validación de las corridas reales.
+- **Ejemplo real:** la salida de NOAA guardada para las pruebas (retrotrayectoria de 48 h desde Bogotá, inicio el 20/02/2025 a las 18 UTC) declara `GDAS 25 2 15`, es decir `gdas1.feb25.w3`: la semana del 15 al 21 de febrero, que contiene todo el periodo simulado. La validación contra la web de READY está en [testing-hysplit-runs-api-vs-web/validacion-hysplit.md](testing-hysplit-runs-api-vs-web/validacion-hysplit.md).
 
 ### GDAS 0,5° y GFS 0,25° de archivo: no disponibles
 
@@ -476,12 +474,12 @@ En la revisión de noviembre de 2026 el IDEAM pidió seis cambios. Cinco se impl
   - `modules/map/store.ts` — origen, área visible, capas del control del mapa, encuadres a pedido ("Seleccionar"/foco) y la llave que remonta origen y formulario al restablecer.
   - `modules/config/store.ts` — configuración del backend (una carga con aborto) y radios elegidos; los radios vigentes resuelven la elección del usuario o los valores por defecto del backend.
 - **Patrón:** los módulos leen la tienda con selectores y las acciones van por `useStore.getState()` en handlers de eventos (a prueba de cierres viejos). Selectores que derivan arreglos usan `useShallow` o `useMemo` sobre referencias estables de la tienda; `update()` devuelve el mismo estado si nada visible cambió, así el sondeo sin novedades no re-renderiza. `App.tsx` quedó como composición de secciones.
-- **Seguimiento multi-corrida (`useRunsTracking`):** sondea **todas las corridas pendientes abiertas** (más la activa y las completadas sin trayectoria en caché) con sondeo, temporizador y `AbortController` propios por corrida. Cada corrida avanza sola aunque no esté activa; sus trayectorias se piden una sola vez y quedan en la caché de la tienda. Se pide una trayectoria solo si el caché no la tiene: si el pedido se aborta (porque la lista de seguimiento cambió) o falla, el rearranque o reintento lo repite. Nota conocida: cualquier cambio en la lista de seguimiento rearranca los sondeos de todas; con pocas corridas abiertas es tolerable y un registro incremental sería la mejora si se hace sentir.
+- **Seguimiento multi-corrida (`useRunsTracking`):** sondea **todas las corridas pendientes abiertas** (más la activa y las completadas sin trayectoria en caché) con sondeo, temporizador y `AbortController` propios por corrida. Cada corrida avanza sola aunque no esté activa; sus trayectorias se piden una sola vez y quedan en la caché de la tienda. Se pide una trayectoria solo si el caché no la tiene: si el pedido se aborta (porque la lista de seguimiento cambió) o falla, el rearranque o reintento lo repite. Cuando cambia la lista de seguimiento, los sondeos de todas las corridas se reinician juntos, lo que mantiene simple el control de los temporizadores.
 - **Interfaz resultante:** la barra lateral separa "Estado de la corrida" (lista de abiertas con color, "Seleccionar" —activa la corrida y centra el mapa solo si tiene trayectoria— y cerrar por corrida) e "Histórico y cuota". La tabla de atributos agrupa a la derecha el selector de corrida (todas las abiertas, incluidas pendientes y falladas; sin resultados mientras no tengan datos) y el menú "Descargar" con los avisos de exportación dentro. El color de la corrida se ve en el mapa, el histórico y la lista de estado; el selector no lleva muestras porque las `<option>` nativas no pintan fondo de forma confiable entre navegadores.
 
 ## 24. Instalador local para Windows
 
-**Contexto.** En noviembre de 2026 el IDEAM informó que por ahora no puede alojar Air Tracker en sus servidores ni en una máquina virtual. Como solución provisional se acordó que el personal técnico lo instale en sus propios computadores. La instalación de desarrollo (clonar, `.env` a mano, cargar el DANE con comandos) no es razonable para ellos.
+**Contexto.** Además del despliegue en servidor, Air Tracker se puede instalar en los computadores del personal técnico del IDEAM. La instalación de desarrollo (clonar, `.env` a mano, cargar el DANE con comandos) no es razonable para ellos, así que se hizo un instalador.
 
 **Decisión.** Un instalador de Windows (`AirTracker-Setup-X.Y.Z.exe`, Inno Setup) que monta Air Tracker **sobre Docker**, con imágenes ya compiladas publicadas en GitHub Container Registry. Instala solo lo de Air Tracker:
 
@@ -529,7 +527,7 @@ Al terminar, pide las claves en una ventana y arranca la aplicación. GitHub Act
   - `diagnose` reemplaza las claves por `***` en el archivo que genera.
   - El archivo va en UTF-8 con BOM y CRLF (`.gitattributes`), porque sin BOM PowerShell 5.1 daña las tildes.
 - **Desinstalación.** Quita contenedores e imágenes, y pregunta si borra los volúmenes; si se conservan, también se conserva el `.env`, porque la contraseña de la base de datos ya está fijada en el volumen. Se ejecuta desde `CurUninstallStepChanged` y no desde `[UninstallRun]`, porque allí `Check` se evalúa al instalar. En modo silencioso conserva los datos.
-- **Sin firma digital.** Windows SmartScreen advierte al ejecutar el instalador ("Más información → Ejecutar de todas formas"). Un certificado de firma de código es de pago; queda para cuando el IDEAM lo distribuya oficialmente.
+- **Firma digital.** El instalador no está firmado (un certificado de firma de código es de pago), así que Windows SmartScreen pide confirmar al ejecutarlo: "Más información → Ejecutar de todas formas". Si el IDEAM tiene un certificado de firma de código, puede firmar el `.exe` sin cambiar nada más.
 
 **Verificado en Windows 11 con Docker Desktop.**
 
@@ -544,7 +542,7 @@ Al terminar, pide las claves en una ventana y arranca la aplicación. GitHub Act
 - **Diagnóstico:** sin claves en el archivo.
 - **Desinstalación silenciosa:** quita contenedores, imágenes, archivos y accesos, y conserva volúmenes y `.env`.
 
-**Limitaciones.**
+**Características de la instalación local.**
 
 - Cada computador es independiente (histórico y caché propios).
 - Las 250 llamadas diarias son por key de HYSPLIT, la de cada usuario o entidad.

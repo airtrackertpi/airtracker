@@ -1,12 +1,12 @@
 # Instalación local de Air Tracker en Windows
 
-Esta guía explica cómo instalar Air Tracker en un computador con Windows usando el instalador, sin descargar el código ni usar la terminal. Está dirigida al personal del IDEAM que usará la aplicación mientras se despliega en un servidor ([despliegue en servidor](despliegue-servidor.md)).
+Esta guía explica cómo instalar Air Tracker en un computador con Windows usando el instalador, sin descargar el código ni usar la terminal. Está dirigida al personal técnico del IDEAM que usará la aplicación en su propio computador. Para instalarla en un servidor, vea el [despliegue en servidor](despliegue-servidor.md).
 
 > **Herramienta informativa.** Air Tracker superpone trayectorias HYSPLIT, puntos de calor FIRMS y estaciones SISAIRE. No es un pronunciamiento oficial del IDEAM ni hace análisis estadístico, correlaciones ni atribución causal.
 
 ## Qué hay que saber antes
 
-- **Cada computador funciona por separado.** Las corridas, el histórico y la caché quedan solo en el equipo donde se calcularon. No se comparten entre usuarios hasta que la aplicación esté en un servidor.
+- **Cada computador funciona por separado.** Las corridas, el histórico y la caché quedan solo en el equipo donde se calcularon. Para compartirlos entre usuarios, use la instalación en servidor.
 - **La key de HYSPLIT es de cada usuario o entidad.** El instalador no trae ninguna clave. Las 250 llamadas diarias de la READY Web API son por key: si varios equipos usan la misma, comparten ese límite.
 - **El instalador no instala Docker.** Docker es un requisito que cada equipo instala por su cuenta, con su licencia (ver Requisitos).
 
@@ -54,6 +54,8 @@ Se abre una ventana negra que muestra el avance. **La primera vez tarda varios m
 - carga las estaciones SISAIRE del IDEAM y los límites del DANE.
 
 No la cierre. Cuando termina, Air Tracker se abre en el navegador en <http://localhost:8080>. Los inicios siguientes tardan unos segundos.
+
+Para usar la aplicación, vea el [manual de usuario](manual-de-usuario.md).
 
 ## Uso diario
 
