@@ -93,7 +93,9 @@ def test_suggested_name_uses_the_hemisphere_of_the_origin(
     assert expected in response["Content-Disposition"]
 
 
-def test_suggested_name_uses_the_spanish_direction(client, mock_mode, enqueued, settings, tmp_path):
+def test_suggested_name_uses_the_spanish_direction(
+    client, mock_mode, enqueued, settings, tmp_path
+):
     settings.EXPORTS_ROOT = str(tmp_path / "exports")
     run = request_run(make_params(direction="forward")).run
     run_to_completion(run.pk)

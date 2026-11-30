@@ -13,6 +13,8 @@ from xml.etree import ElementTree as ET
 
 from django.conf import settings
 
+from apps.boundaries.services import municipality_at
+from apps.boundaries.text import normalize_name
 from apps.exports.attributes import (
     DIRECTION_SHORT,
     DISCLAIMER,
@@ -25,8 +27,6 @@ from apps.exports.attributes import (
     meteorology_note,
     readme_text,
 )
-from apps.boundaries.services import municipality_at
-from apps.boundaries.text import normalize_name
 from apps.exports.models import Export
 from apps.firms.runs import run_hotspots
 from apps.hysplit.models import Run
