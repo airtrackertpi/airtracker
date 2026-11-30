@@ -1,11 +1,16 @@
+import io
 import unicodedata
 from datetime import datetime, time
 from typing import BinaryIO
 
 import openpyxl
 from django.conf import settings
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.datavalidation import DataValidation
 from rest_framework import generics
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -14,14 +19,16 @@ from rest_framework.views import APIView
 from apps.core import geojson
 from apps.hysplit.history import RunHistoryPagination, filter_runs, with_origin_place
 from apps.hysplit.models import Run
-from apps.hysplit.params import meteorology_kind
+from apps.hysplit.params import DATASETS, DIRECTIONS, meteorology_kind
 from apps.hysplit.quota import get_quota_status
 from apps.hysplit.serializers import RunCreateSerializer, RunSerializer
 from apps.hysplit.services import QuotaExceededError, request_run
 from apps.hysplit.summary import node_divisions, run_summary
 from apps.hysplit.throttles import RunCreateRateThrottle
 
-# Columnas del Excel de carga masiva (una fila por corrida).
+# Columnas del Excel de carga masiva (una fila por corrida), en el orden en que
+# van en el archivo: la plantilla usa este mismo orden. El cargador no depende
+# del orden.
 ROW_FIELDS = {
     "latitud": "latitude",
     "longitud": "longitude",
@@ -34,6 +41,175 @@ ROW_FIELDS = {
 ROW_HEIGHT_COLUMNS = ("altura_1", "altura_2", "altura_3")
 # altura_2 y altura_3 son opcionales.
 REQUIRED_HEADERS = frozenset(ROW_FIELDS) | {"altura_1"}
+
+XLSX_CONTENT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+# Guía de la segunda hoja de la plantilla: (qué contiene, formato, ejemplo,
+# obligatoria) de cada columna, con el mismo texto que el manual de usuario.
+BATCH_FIELD_GUIDE: dict[str, tuple[str, str, str, str]] = {
+    "latitud": (
+        "Latitud del punto de inicio",
+        "Grados decimales, WGS 84",
+        "4.61",
+        "Sí",
+    ),
+    "longitud": (
+        "Longitud del punto de inicio",
+        "Grados decimales; negativa al oeste",
+        "-74.08",
+        "Sí",
+    ),
+    "fecha": (
+        "Fecha de inicio de la corrida",
+        "AAAA-MM-DD, en UTC. Sirve una celda de fecha de Excel",
+        "2025-02-10",
+        "Sí",
+    ),
+    "hora": (
+        "Hora de inicio de la corrida",
+        "Hora entera de 0 a 23, en UTC",
+        "18",
+        "Sí",
+    ),
+    "direccion": (
+        "Dirección de la trayectoria",
+        "forward (trayectoria) o backward (retrotrayectoria)",
+        "backward",
+        "Sí",
+    ),
+    "duracion": (
+        "Duración de la trayectoria",
+        "Horas, de 1 a 120",
+        "48",
+        "Sí",
+    ),
+    "dataset": (
+        "Datos meteorológicos de NOAA",
+        "GDAS1, GFS o GFS0P25; NOAA elige el archivo según la fecha y la duración",
+        "GDAS1",
+        "Sí",
+    ),
+    "altura_1": (
+        "Altura de inicio de la trayectoria",
+        "Metros sobre el terreno",
+        "500",
+        "Sí",
+    ),
+    "altura_2": (
+        "Segunda altura, para trayectorias con varias alturas",
+        "Metros; puede quedar vacía",
+        "1000",
+        "No",
+    ),
+    "altura_3": (
+        "Tercera altura, para trayectorias con varias alturas",
+        "Metros; puede quedar vacía",
+        "1500",
+        "No",
+    ),
+}
+
+
+# Estilo de la plantilla con la paleta de la interfaz (frontend/src/index.css).
+HEADER_FILL = PatternFill("solid", fgColor="1A2A3A")  # --ink-700
+HEADER_FONT = Font(bold=True, color="FFFFFF")
+ACCENT_TAB = "14C8A4"  # --accent-500
+GUIDE_TAB = "243649"  # --ink-600
+GUIDE_BORDER = Border(
+    left=Side(style="thin", color="C9D4DF"),
+    right=Side(style="thin", color="C9D4DF"),
+    top=Side(style="thin", color="C9D4DF"),
+    bottom=Side(style="thin", color="C9D4DF"),
+)
+
+
+def style_header_row(sheet) -> None:
+    """Fila de títulos: negrita sobre fondo oscuro, con la primera fila fija."""
+    for cell in sheet[1]:
+        cell.font = HEADER_FONT
+        cell.fill = HEADER_FILL
+    sheet.freeze_panes = "A2"
+
+
+def style_guide_body(guide) -> None:
+    """Cuerpo de la guía como tabla: bordes suaves y textos largos con ajuste."""
+    for row in guide.iter_rows():
+        for cell in row:
+            cell.border = GUIDE_BORDER
+            if cell.row > 1:
+                cell.alignment = Alignment(vertical="top", wrap_text=True)
+
+
+def fit_column_widths(sheet, cap: int | None = None) -> None:
+    """Ancho de cada columna según su contenido más largo, con tope opcional."""
+    for cells in sheet.columns:
+        longest = max(
+            (len(str(cell.value)) for cell in cells if cell.value is not None),
+            default=8,
+        )
+        width = longest + 2
+        if cap is not None:
+            width = min(width, cap)
+        sheet.column_dimensions[cells[0].column_letter].width = width
+
+
+# Filas de datos que reciben formato Texto y menús desplegables.
+TEMPLATE_DATA_ROWS = 1000
+
+# Menú desplegable de cada campo con catálogo: los mismos valores que valida
+# params.py, derivados de sus constantes para no duplicar el catálogo.
+CATALOG_DROPDOWNS = {
+    "direccion": f'"{",".join(DIRECTIONS)}"',
+    "dataset": f'"{",".join(DATASETS)}"',
+}
+
+
+def add_dropdowns(sheet, headers: list[str]) -> None:
+    """Listas desplegables para elegir de catálogo sin errores de tipeo."""
+    for header, values in CATALOG_DROPDOWNS.items():
+        column = get_column_letter(headers.index(header) + 1)
+        rule = DataValidation(type="list", formula1=values, allow_blank=True)
+        rule.add(f"{column}2:{column}{TEMPLATE_DATA_ROWS}")
+        sheet.add_data_validation(rule)
+
+
+def set_text_format(sheet, headers: list[str]) -> None:
+    """Formato Texto (@) en el área de datos: lo que el técnico escribe queda
+    literal, sin que Excel lo convierta en fecha o número por su cuenta."""
+    for row in sheet.iter_rows(
+        min_row=2, max_row=TEMPLATE_DATA_ROWS, max_col=len(headers)
+    ):
+        for cell in row:
+            cell.number_format = "@"
+
+
+def batch_template_workbook() -> openpyxl.Workbook:
+    """Libro de la plantilla: primera hoja con los encabezados que acepta el
+    cargador y una segunda hoja que explica cada campo (el cargador solo lee
+    la primera)."""
+    workbook = openpyxl.Workbook()
+    headers = [*ROW_FIELDS, *ROW_HEIGHT_COLUMNS]
+    sheet = workbook.active
+    sheet.title = "Corridas"
+    sheet.append(headers)
+    add_dropdowns(sheet, headers)
+    set_text_format(sheet, headers)
+    style_header_row(sheet)
+    fit_column_widths(sheet)
+    # La celda de fecha guarda texto ("2025-02-10"): el ancho por contenido del
+    # encabezado se queda corto y la fecha no se ve completa.
+    sheet.column_dimensions[get_column_letter(headers.index("fecha") + 1)].width = 14
+    sheet.sheet_properties.tabColor = ACCENT_TAB
+
+    guide = workbook.create_sheet("Guía de campos")
+    guide.append(("Columna", "Qué contiene", "Formato", "Ejemplo", "Obligatoria"))
+    for header in headers:
+        guide.append((header, *BATCH_FIELD_GUIDE[header]))
+    style_header_row(guide)
+    style_guide_body(guide)
+    fit_column_widths(guide, cap=45)
+    guide.sheet_properties.tabColor = GUIDE_TAB
+    return workbook
 
 
 class MissingColumnsError(ValueError):
@@ -244,6 +420,17 @@ class RunBatchUploadView(APIView):
         except QuotaExceededError as exc:
             return Response({"detail": str(exc)}, status=429)
         return Response({"runs": runs}, status=202)
+
+
+class RunBatchTemplateView(APIView):
+    """GET: plantilla de Excel para la carga masiva, generada con openpyxl."""
+
+    def get(self, request: Request) -> HttpResponse:
+        buffer = io.BytesIO()
+        batch_template_workbook().save(buffer)
+        response = HttpResponse(buffer.getvalue(), content_type=XLSX_CONTENT_TYPE)
+        response["Content-Disposition"] = 'attachment; filename="formato-corridas.xlsx"'
+        return response
 
 
 class RunDetailView(generics.RetrieveAPIView):

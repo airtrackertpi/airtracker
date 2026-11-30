@@ -171,7 +171,7 @@ HYSPLIT_DAILY_RESERVE = env_int("HYSPLIT_DAILY_RESERVE", 30)
 
 # Máximo de filas (corridas) por archivo de la carga masiva: evita que un
 # archivo gigante accidental agote la cuota de golpe.
-HYSPLIT_BATCH_MAX_ROWS = env_int("HYSPLIT_BATCH_MAX_ROWS", 16)
+HYSPLIT_BATCH_MAX_ROWS = env_int("HYSPLIT_BATCH_MAX_ROWS", 50)
 
 # Esperas (segundos) antes de cada consulta de estado; la última se repite. Cada
 # consulta consume cuota. En live se usa lo que recomienda NOAA: 3 min, 2 min y

@@ -22,7 +22,9 @@ export const HELP = {
     'Backward (retrotrayectoria): de dónde venía el aire que llega al origen. Trayectoria (forward): hacia ' +
     'dónde se mueve el aire que sale del origen.',
   excelUpload:
-    'Carga un archivo de Excel (.xlsx) con una corrida por fila: latitud, longitud, fecha (AAAA-MM-DD), ' +
+    'La plantilla de "Descargar formato" trae los encabezados correctos, menú de opciones en direccion y ' +
+    'dataset, y una segunda hoja que explica cada columna; llénela y cárguela tal cual. "Cargar desde ' +
+    'Excel" lee un archivo .xlsx con una corrida por fila: latitud, longitud, fecha (AAAA-MM-DD), ' +
     'hora (0-23), direccion (forward/backward), duracion (h), altura_1 (obligatoria), altura_2 y altura_3 ' +
     '(opcionales) y dataset. Se validan todas las filas antes de crear la primera corrida; si alguna es ' +
     'inválida no se crea ninguna y se indica qué filas fallan y por qué. Las corridas válidas quedan ' +

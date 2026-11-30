@@ -1,13 +1,13 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { ApiError, errorMessage } from '@/api/client'
-import { api } from '@/api/endpoints'
+import { api, RUN_TEMPLATE_URL } from '@/api/endpoints'
 import type { Direction, Run, RunBatchErrorResponse, RunBatchRowError, RunRequestResponse } from '@/api/types'
 import { HELP } from '@/help'
 import type { LatLng } from '@/utils/geo'
 import { formatCoordinates } from '@/utils/popup'
 import { formatColombia, shiftDate, todayUtc, utcDateTime } from '@/utils/time'
 import { InfoTip } from '@/modules/shared/InfoTip'
-import { UploadIcon } from '@/modules/shared/Sidebar/icons'
+import { DownloadIcon, UploadIcon } from '@/modules/shared/Sidebar/icons'
 import { useConfig } from '@/modules/config/store'
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour)
@@ -222,15 +222,25 @@ export function RunForm({ origin, originLabel, onSubmitted, onUploaded }: RunFor
       </button>
 
       <div className="run-upload">
-        <button
-          type="button"
-          className="button-secondary"
-          disabled={uploading}
-          onClick={() => fileRef.current?.click()}
-        >
-          <UploadIcon />
-          {uploading ? 'Cargando…' : 'Cargar corridas desde Excel'}
-        </button>
+        <p className="hint">
+          Carga masiva{' '}
+          <InfoTip label="carga masiva desde Excel">{HELP.excelUpload}</InfoTip>
+        </p>
+        <div className="run-upload-actions">
+          <a className="button-secondary" href={RUN_TEMPLATE_URL} download>
+            <DownloadIcon />
+            Descargar formato
+          </a>
+          <button
+            type="button"
+            className="button-secondary"
+            disabled={uploading}
+            onClick={() => fileRef.current?.click()}
+          >
+            <UploadIcon />
+            {uploading ? 'Cargando…' : 'Cargar desde Excel'}
+          </button>
+        </div>
         <input
           ref={fileRef}
           type="file"

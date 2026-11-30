@@ -23,6 +23,9 @@ export interface HotspotQuery {
   sources: string[]
 }
 
+/** Enlace directo para descargar la plantilla de la carga masiva (sin fetch). */
+export const RUN_TEMPLATE_URL = '/api/runs/upload/template/'
+
 /** ?buffer_km= con el radio elegido; sin radio, el backend usa el de la configuración. */
 function bufferQuery(bufferKm: number | null): string {
   return bufferKm === null ? '' : `?${new URLSearchParams({ buffer_km: String(bufferKm) })}`

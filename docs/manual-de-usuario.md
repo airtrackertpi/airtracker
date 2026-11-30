@@ -125,10 +125,12 @@ Los resultados con pronóstico vencen en la caché pasadas unas horas; los de GD
 
 ## 6. Cargar varias corridas desde Excel
 
-En **Corrida HYSPLIT**, el botón **Cargar corridas desde Excel** crea varias corridas a la vez desde un archivo `.xlsx`, con una corrida por fila.
+En **Corrida HYSPLIT**, el botón **Cargar desde Excel** crea varias corridas a la vez desde un archivo `.xlsx`, con una corrida por fila.
 
 **Formato del archivo:**
 
+- La forma más fácil de iniciarlo es el botón **Descargar formato**: baja una plantilla cuya primera hoja trae los encabezados correctos y con menú de opciones en `direccion` y `dataset`. Llene una corrida por fila debajo de los encabezados y cárguela sin cambiarlos.
+- La plantilla tiene una segunda hoja, **Guía de campos**, con la explicación de cada columna: qué contiene, formato, ejemplo y si es obligatoria. Puede dejarla en el archivo: el cargador solo lee la primera hoja.
 - La primera fila lleva los encabezados. No importan mayúsculas ni tildes ("Dirección" y "direccion" valen igual).
 - Cada fila siguiente es una corrida. Las filas vacías se ignoran.
 
@@ -147,7 +149,7 @@ En **Corrida HYSPLIT**, el botón **Cargar corridas desde Excel** crea varias co
 **Reglas:**
 
 - **Todo o nada.** Antes de crear la primera corrida se revisan todas las filas. Si alguna es inválida, no se crea ninguna y se indica qué filas fallan y por qué, por ejemplo: "Fila 4: dataset: …". Corrija el archivo y vuelva a cargarlo.
-- **Máximo 16 corridas por archivo,** para no agotar la cuota de golpe. Si tiene más, divida el archivo.
+- **Máximo 50 corridas por archivo,** para no agotar la cuota de golpe. Si tiene más, divida el archivo.
 - **Cuota.** Cada corrida nueva consume cuota de NOAA como si se hubiera pedido una a una. Las que ya estaban en la caché no consumen. Si la cuota disponible no alcanza, no se crea ninguna.
 - Las corridas creadas quedan todas abiertas en **Estado de la corrida**; la última queda activa.
 

@@ -238,7 +238,8 @@ select:focus {
   box-shadow: 0 0 0 3px rgb(20 200 164 / 0.18);
 }
 
-button:focus-visible {
+button:focus-visible,
+.button-secondary:focus-visible {
   outline: 2px solid var(--accent-400);
   outline-offset: 2px;
 }
@@ -370,21 +371,35 @@ button {
   background: var(--ink-600);
 }
 
-/* Carga masiva de corridas desde Excel, junto al botón principal del formulario. */
+/* Carga masiva de corridas desde Excel: etiqueta con ayuda y, lado a lado,
+   la descarga del formato y el botón de carga. */
 .run-upload {
   margin: 0.75rem 0 0.5rem;
 }
 
-.run-upload > .button-secondary {
+.run-upload > .hint {
+  margin: 0 0 0.5rem;
+}
+
+.run-upload-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.run-upload-actions > .button-secondary {
+  flex: 1;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  width: 100%;
+  padding: 0.4rem 0.8rem;
+  border-radius: 6px;
+  text-decoration: none;
 }
 
 /* El icono toma el color de acento del tema para distinguir la acción de carga. */
-.run-upload > .button-secondary svg {
+.run-upload .button-secondary svg {
   width: 15px;
   height: 15px;
   color: var(--accent-400);

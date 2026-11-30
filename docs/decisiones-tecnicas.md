@@ -320,7 +320,7 @@ También responden a la reunión del 22 de septiembre de 2026 (minutos 09:04 y 4
 
 ### Corridas en lote desde Excel
 
-Varias corridas se crean a la vez con un archivo `.xlsx`, una por fila (botón "Cargar corridas desde Excel", endpoint `POST /api/runs/upload/`). Como cada corrida nueva consume cuota de NOAA:
+Varias corridas se crean a la vez con un archivo `.xlsx`, una por fila (botón "Cargar desde Excel", endpoint `POST /api/runs/upload/`). Como cada corrida nueva consume cuota de NOAA:
 
 - **Límite por archivo:** `HYSPLIT_BATCH_MAX_ROWS` filas (16 por defecto), para que un archivo grande no agote la cuota de golpe.
 - **Todo o nada:** se validan todas las filas antes de crear la primera. Si alguna es inválida, no se crea ninguna y la respuesta indica qué filas fallan y por qué.
