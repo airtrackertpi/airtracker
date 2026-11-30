@@ -75,6 +75,39 @@ def test_suggested_name_uses_only_coordinates_without_a_known_municipality(
     assert expected in response["Content-Disposition"]
 
 
+def test_suggested_name_uses_the_hemisphere_of_the_origin(
+    client, mock_mode, enqueued, settings, tmp_path
+):
+    settings.EXPORTS_ROOT = str(tmp_path / "exports")
+    # Origen al sur del ecuador: Leticia (Amazonas).
+    run = request_run(make_params(latitude=-4.19, longitude=-70.0)).run
+    run_to_completion(run.pk)
+    run.refresh_from_db()
+
+    response, _ = download(client, run, "geojson")
+
+    expected = (
+        f"air_tracker_4.19S_70.00W_retrotrayectoria_GDAS1_2025-02-10_18h"
+        f"_n{run.pk}_SIMULADA.geojson"
+    )
+    assert expected in response["Content-Disposition"]
+
+
+def test_suggested_name_uses_the_spanish_direction(client, mock_mode, enqueued, settings, tmp_path):
+    settings.EXPORTS_ROOT = str(tmp_path / "exports")
+    run = request_run(make_params(direction="forward")).run
+    run_to_completion(run.pk)
+    run.refresh_from_db()
+
+    response, _ = download(client, run, "geojson")
+
+    expected = (
+        f"air_tracker_4.61N_74.08W_trayectoria_GDAS1_2025-02-10_18h"
+        f"_n{run.pk}_SIMULADA.geojson"
+    )
+    assert expected in response["Content-Disposition"]
+
+
 def test_suggested_name_normalizes_the_municipality(client, completed_run):
     department = make_division("91", "AMAZONAS", (-78, -5, -66, 7))
     make_division("91001", "Puerto Nariño", (-74.3, 4.4, -73.8, 4.9), parent=department)

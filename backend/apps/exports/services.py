@@ -56,8 +56,12 @@ class ExportError(Exception):
 def export_filename(run: Run, fmt: str) -> str:
     municipality = municipality_at(run.latitude, run.longitude)
     where = normalize_name(municipality.name).replace(" ", "_") if municipality else ""
-    # Colombia siempre al norte y al oeste; el punto se redondea como en la interfaz.
-    coordinates = f"{abs(run.latitude):.2f}N_{abs(run.longitude):.2f}W"
+    # Hemisferio según el signo (el sur de Colombia queda bajo el ecuador); el punto
+    # se redondea a 2 decimales, como en la interfaz.
+    coordinates = (
+        f"{abs(run.latitude):.2f}{'N' if run.latitude >= 0 else 'S'}_"
+        f"{abs(run.longitude):.2f}{'E' if run.longitude >= 0 else 'W'}"
+    )
     direction = DIRECTION_SHORT.get(run.direction, run.direction)
     simulated = "_SIMULADA" if run.simulated else ""
     parts = [
