@@ -7,6 +7,7 @@ from xml.etree import ElementTree as ET
 import pytest
 from django.contrib.gis.gdal import DataSource
 
+from apps.boundaries.tests.helpers import make_division
 from apps.exports.attributes import (
     FORECAST_WARNING,
     HOTSPOT_FIELDS,
@@ -16,6 +17,7 @@ from apps.exports.attributes import (
 )
 from apps.exports.models import Export
 from apps.exports.services import EXPORT_LAYOUT_VERSION, _truncate_for_dbf
+from apps.hysplit.models import Run
 from apps.hysplit.services import request_run
 from apps.hysplit.tests.helpers import make_params, run_to_completion
 
@@ -39,11 +41,72 @@ def download(client, run, fmt):
     return response, b"".join(response.streaming_content)
 
 
+def test_suggested_name_follows_the_agreed_format(client, completed_run):
+    department = make_division("25", "CUNDINAMARCA", (-78, -4, -66, 6))
+    make_division("25001", "Bogotá", (-74.3, 4.4, -73.8, 4.9), parent=department)
+    Run.objects.filter(pk=completed_run.pk).update(simulated=False)
+
+    response, _ = download(client, completed_run, "geojson")
+
+    expected = (
+        "air_tracker_bogota_4.61N_74.08W_retrotrayectoria_GDAS1_"
+        f"2025-02-10_18h_n{completed_run.pk}.geojson"
+    )
+    assert expected in response["Content-Disposition"]
+
+
+def test_suggested_name_uses_only_coordinates_without_a_known_municipality(
+    client, mock_mode, enqueued, settings, tmp_path
+):
+    settings.EXPORTS_ROOT = str(tmp_path / "exports")
+    department = make_division("25", "CUNDINAMARCA", (-78, -4, -66, 6))
+    make_division("25001", "Bogotá", (-74.3, 4.4, -73.8, 4.9), parent=department)
+    # Origen en el mar del Caribe, fuera de todo municipio del DANE.
+    run = request_run(make_params(latitude=12.5, longitude=-80.5)).run
+    run_to_completion(run.pk)
+    run.refresh_from_db()
+
+    response, _ = download(client, run, "geojson")
+
+    expected = (
+        f"air_tracker_12.50N_80.50W_retrotrayectoria_GDAS1_2025-02-10_18h"
+        f"_n{run.pk}_SIMULADA.geojson"
+    )
+    assert expected in response["Content-Disposition"]
+
+
+def test_suggested_name_normalizes_the_municipality(client, completed_run):
+    department = make_division("91", "AMAZONAS", (-78, -5, -66, 7))
+    make_division("91001", "Puerto Nariño", (-74.3, 4.4, -73.8, 4.9), parent=department)
+    Run.objects.filter(pk=completed_run.pk).update(simulated=False)
+
+    response, _ = download(client, completed_run, "geojson")
+
+    expected = (
+        "air_tracker_puerto_narino_4.61N_74.08W_retrotrayectoria_GDAS1_"
+        f"2025-02-10_18h_n{completed_run.pk}.geojson"
+    )
+    assert expected in response["Content-Disposition"]
+
+
+def test_suggested_name_marks_simulated_runs(client, completed_run):
+    response, _ = download(client, completed_run, "geojson")
+    assert response["Content-Disposition"].endswith('_SIMULADA.geojson"')
+
+    # Una corrida real (no simulada) no lleva la marca.
+    Run.objects.filter(pk=completed_run.pk).update(simulated=False)
+    response, _ = download(client, completed_run, "geojson")
+    assert "SIMULADA" not in response["Content-Disposition"]
+
+
 def test_shapefile_zip_has_both_layers_in_wgs84_with_all_fields(client, completed_run, tmp_path):
     response, content = download(client, completed_run, "shp")
 
     disposition = response["Content-Disposition"]
-    assert f"air_tracker_corrida_{completed_run.pk}_GDAS1_2025021018_SIMULADA.zip" in disposition
+    assert (
+        f"air_tracker_4.61N_74.08W_retrotrayectoria_GDAS1_2025-02-10_18h"
+        f"_n{completed_run.pk}_SIMULADA.zip" in disposition
+    )
     folder = tmp_path / "shp"
     with zipfile.ZipFile(io.BytesIO(content)) as archive:
         names = set(archive.namelist())

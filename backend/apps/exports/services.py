@@ -25,6 +25,8 @@ from apps.exports.attributes import (
     meteorology_note,
     readme_text,
 )
+from apps.boundaries.services import municipality_at
+from apps.boundaries.text import normalize_name
 from apps.exports.models import Export
 from apps.firms.runs import run_hotspots
 from apps.hysplit.models import Run
@@ -52,11 +54,20 @@ class ExportError(Exception):
 
 
 def export_filename(run: Run, fmt: str) -> str:
-    suffix = "_SIMULADA" if run.simulated else ""
-    return (
-        f"air_tracker_corrida_{run.pk}_{run.dataset}_{run.start_time:%Y%m%d%H}"
-        f"{suffix}.{EXTENSIONS[fmt]}"
-    )
+    municipality = municipality_at(run.latitude, run.longitude)
+    where = normalize_name(municipality.name).replace(" ", "_") if municipality else ""
+    # Colombia siempre al norte y al oeste; el punto se redondea como en la interfaz.
+    coordinates = f"{abs(run.latitude):.2f}N_{abs(run.longitude):.2f}W"
+    direction = DIRECTION_SHORT.get(run.direction, run.direction)
+    simulated = "_SIMULADA" if run.simulated else ""
+    parts = [
+        "air_tracker",
+        *(part for part in (where, coordinates, direction, run.dataset) if part),
+        f"{run.start_time:%Y-%m-%d}",
+        f"{run.start_time:%H}h",
+        f"n{run.pk}",
+    ]
+    return "_".join(parts) + simulated + f".{EXTENSIONS[fmt]}"
 
 
 def combined_export_filename(runs: list[Run], fmt: str, generated: datetime) -> str:
