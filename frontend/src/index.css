@@ -1423,6 +1423,50 @@ button:disabled {
   color: var(--color-warning-text);
 }
 
+/* Los formatos del menú son botones (piden el archivo y piden el nombre). */
+button.export-menu-item {
+  width: 100%;
+  border: none;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Estado de preparación y nombre del archivo (bajo los formatos, en el mismo menú). */
+.export-naming {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.5rem;
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.export-naming .notice {
+  margin: 0;
+  font-size: 0.8rem;
+}
+
+.export-naming input {
+  width: 100%;
+}
+
+/* El formulario separa el campo de nombre de sus botones; el menú solo se
+   ensancha cuando el campo aparece, no mientras se prepara el archivo. */
+.export-naming form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 18rem;
+}
+
+.export-naming-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
 /* --- Flechas de dirección de las trayectorias --------------------------- */
 
 .trajectory-arrow {
