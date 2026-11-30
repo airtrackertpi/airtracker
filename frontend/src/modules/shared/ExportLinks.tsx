@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import { HELP } from '@/help'
+import { InfoTip } from '@/modules/shared/InfoTip'
 
 const FORMATS = [
   {
@@ -177,7 +179,10 @@ export function ExportLinks({
             {naming.phase === 'naming' && (
               <form onSubmit={confirm}>
                 <label>
-                  <span className="label-text">Nombre del archivo</span>
+                  <span className="label-text">
+                    Nombre del archivo
+                    <InfoTip label="nombre del archivo sugerido">{HELP.download}</InfoTip>
+                  </span>
                   <input
                     type="text"
                     value={naming.name}

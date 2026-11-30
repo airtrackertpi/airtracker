@@ -67,6 +67,10 @@ export const HELP = {
     'y los archivos exportados, que anotan el radio usado. Un radio mayor puede tardar más: las ' +
     'estaciones nuevas necesitan descargar sus mediciones. La cercanía es un criterio espacial ' +
     'de selección; no implica relación causal.',
+  download:
+    'El nombre sugerido identifica la corrida (origen, dirección, fecha y número) y termina en ' +
+    'SIMULADA si la corrida lo es, para no confundirla con una real. Puede editarlo: el archivo se ' +
+    'descarga con el nombre que escriba.',
   hotspotSources:
     'VIIRS (satélites S-NPP, NOAA-20 y NOAA-21; píxel de 375 m) y MODIS (Terra y Aqua; 1 km). ' +
     'NRT: casi tiempo real, para el periodo reciente. SP: procesamiento estándar, para fechas ' +

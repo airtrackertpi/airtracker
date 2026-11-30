@@ -71,7 +71,7 @@ Se recomienda Chrome, Edge o Firefox actualizados, en una pantalla de al menos 1
 3. Se abre **Estado de la corrida**: *en cola → calculando → completada*. Con la API de NOAA tarda unos minutos; si la corrida ya se había calculado, sale al instante de la caché.
 4. Al completarse, la trayectoria aparece en el mapa y se abre la **tabla de atributos**.
 5. Revise los puntos de calor y las estaciones resaltados cerca de la trayectoria. Ajuste el **radio de búsqueda** si lo necesita.
-6. En la tabla de atributos, **Descargar → Shapefile, KMZ o GeoJSON**.
+6. En la tabla de atributos, **Descargar → Shapefile, KMZ o GeoJSON**: el menú prepara el archivo y le propone un nombre editable; confírmelo con **Guardar**.
 
 ## 4. Elegir el origen
 
@@ -384,6 +384,18 @@ Los valores se presentan **tal como los publica SISAIRE**, sin promedios ni indi
 | **KMZ** | Trayectorias, nodos, estaciones con sus mediciones y puntos de calor, en carpetas. | Google Earth |
 | **GeoJSON** | Lo mismo que el Shapefile en un solo archivo. | QGIS, herramientas web |
 
+Al elegir un formato, el mismo menú prepara el archivo y muestra un **nombre sugerido** que puede editar antes de confirmar. Por ejemplo, la corrida 8, trayectoria desde Villa de Leyva con GDAS1 iniciada el 10 de noviembre de 2026 a las 12:00 UTC sugiere:
+
+`air_tracker_villa_de_leyva_5.63N_73.16W_trayectoria_GDAS1_2026-11-10_12h_n8.zip`
+
+- `villa_de_leyva`: municipio del origen (sin tildes ni ñ). Si el origen no cae en un municipio conocido (por ejemplo, en el mar), el nombre lleva solo las coordenadas;
+- `5.63N_73.16W`: coordenadas del origen, con su hemisferio;
+- `trayectoria` o `retrotrayectoria`: la dirección; `GDAS1`: el dataset;
+- `2026-11-10_12h`: fecha y hora de inicio en UTC; `n8`: número de corrida;
+- `_SIMULADA`: aparece solo en corridas simuladas, para no confundirlas con una real.
+
+Escriba el nombre que prefiera y confirme con **Guardar**: el archivo se descarga con el nombre escrito. **Cancelar** cierra el panel sin guardar nada.
+
 **Qué tienen todos los archivos:**
 
 - coordenadas en WGS 84 (EPSG:4326);
@@ -395,14 +407,14 @@ Los valores se presentan **tal como los publica SISAIRE**, sin promedios ni indi
 
 ![Menú Descargar de la tabla de atributos](img/manual/12-descargar.jpg)
 
-*Figura 12. Menú Descargar con los tres formatos.*
+*Figura 12. Menú Descargar con los tres formatos; al elegir uno, debajo aparece el nombre sugerido, que se puede editar.*
 
 **Mediciones incompletas.** Si las mediciones todavía se están descargando, el menú lo avisa ("Mediciones SISAIRE en descarga: incompletas"). Espere a que terminen si las necesita completas.
 
 **Varias corridas en un archivo.** En **Histórico y cuota**:
 
 1. Marque las casillas de dos o más corridas completadas (hasta 20).
-2. Use los botones **Shapefile**, **KMZ** o **GeoJSON** que aparecen debajo.
+2. Use los botones **Shapefile**, **KMZ** o **GeoJSON** que aparecen debajo. Estos archivos combinados se descargan directo, con su propio nombre, que no se puede editar.
 
 **Quitar selección** desmarca todas.
 
