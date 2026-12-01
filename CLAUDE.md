@@ -133,11 +133,11 @@ Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, fron
   - Trae los límites del DANE, que se cargan solos (`DANE_LOAD_ON_START`).
   - Usa imágenes publicadas en `ghcr.io/airtrackertpi/`, las mismas del servidor (`deploy/compose.yml` + `deploy/compose.server.yml`).
   - Se publica con una etiqueta `vX.Y.Z` (`.github/workflows/release.yml`).
-  - Guías: docs/instalacion-local.md, docs/despliegue-servidor.md y docs/publicar-version.md.
+  - Guías: docs/ideam-guides/instalacion-local.md, docs/ideam-guides/despliegue-servidor.md y docs/publicar-version.md.
 
 - Carga de corridas en lote desde Excel (hasta `HYSPLIT_BATCH_MAX_ROWS`, todo o nada y con control de cuota; docs/decisiones-tecnicas.md, sección 18).
 - Corridas reales validadas contra la web de READY (docs/testing-hysplit-runs-api-vs-web/validacion-hysplit.md).
-- Despliegue en servidor con HTTPS: docs/despliegue-servidor.md.
+- Despliegue en servidor con HTTPS: docs/ideam-guides/despliegue-servidor.md.
 
 ## Cómo trabajar en el repositorio
 
@@ -160,5 +160,5 @@ Funciona de punta a punta en Docker (PostGIS, Redis, backend, worker, beat, fron
 - Guía oficial de la API de HYSPLIT: docs/READY_Web_API_User_Guide_v0.7.0.pdf
 - Decisiones de implementación (caché, cuota, FIRMS, SISAIRE, DANE, exportación): docs/decisiones-tecnicas.md
 - Instalación local y uso: README.md
-- Manual de usuario (IDEAM): docs/manual-de-usuario.md. Si cambia la interfaz, actualizarlo junto con `frontend/src/help.ts`.
+- Manual de usuario (IDEAM): docs/ideam-guides/manual-de-usuario.md. Si cambia la interfaz, actualizarlo junto con `frontend/src/help.ts`.
 - Instalación y uso de Docker: docs/guia-docker.md

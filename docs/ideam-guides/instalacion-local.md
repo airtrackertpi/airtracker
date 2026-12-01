@@ -37,7 +37,7 @@ En la página de versiones del repositorio, <https://github.com/airtrackertpi/ai
 
 Se abre esta ventana:
 
-![Ventana de claves](img/instalacion-local-claves.png)
+![Ventana de claves](../img/instalacion-local-claves.png)
 
 - **Key de HYSPLIT:** obligatoria.
 - **MAP_KEY de FIRMS:** opcional.
@@ -102,7 +102,7 @@ Docker no se desinstala; si ya no lo necesita, desinstálelo aparte.
 ## Para soporte técnico
 
 - La carpeta de instalación es `%LOCALAPPDATA%\Programs\Air Tracker`. Contiene:
-  - `compose.yml`: la definición de los servicios, la misma que [deploy/compose.yml](../deploy/compose.yml) del repositorio;
+  - `compose.yml`: la definición de los servicios, la misma que [deploy/compose.yml](../../deploy/compose.yml) del repositorio;
   - `.env`: las claves y las contraseñas generadas;
   - `air-tracker.ps1`: el lanzador;
   - `data\dane\MGN2021`: los límites del DANE.
@@ -116,4 +116,4 @@ Docker no se desinstala; si ya no lo necesita, desinstálelo aparte.
   ```powershell
   docker compose --env-file .env exec backend python manage.py createsuperuser
   ```
-- Decisiones de diseño de esta instalación: [decisiones-tecnicas.md, sección 24](decisiones-tecnicas.md#24-instalador-local-para-windows).
+- Decisiones de diseño de esta instalación: [decisiones-tecnicas.md, sección 24](../decisiones-tecnicas.md#24-instalador-local-para-windows).

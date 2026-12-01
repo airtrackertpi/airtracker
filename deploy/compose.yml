@@ -1,9 +1,9 @@
 # Air Tracker con imágenes ya compiladas (publicadas en GitHub Container
 # Registry por .github/workflows/release.yml). No necesita el código fuente.
 #
-# - Instalación local en Windows: lo usa el instalador (docs/instalacion-local.md).
+# - Instalación local en Windows: lo usa el instalador (docs/ideam-guides/instalacion-local.md).
 # - Servidor del IDEAM: este archivo más deploy/compose.server.yml
-#   (docs/despliegue-servidor.md).
+#   (docs/ideam-guides/despliegue-servidor.md).
 #
 # El desarrollo sigue usando docker-compose.yml en la raíz.
 #

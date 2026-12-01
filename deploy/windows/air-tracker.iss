@@ -28,7 +28,7 @@ AppName=Air Tracker
 AppVersion={#AppVersion}
 AppPublisher=Universidad Nacional de Colombia - TPI, equipo 77
 AppPublisherURL=https://github.com/airtrackertpi/airtracker
-AppSupportURL=https://github.com/airtrackertpi/airtracker/blob/main/docs/instalacion-local.md
+AppSupportURL=https://github.com/airtrackertpi/airtracker/blob/main/docs/ideam-guides/instalacion-local.md
 ; Instalación por usuario: no pide permisos de administrador.
 PrivilegesRequired=lowest
 DefaultDirName={localappdata}\Programs\Air Tracker

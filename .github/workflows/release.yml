@@ -99,6 +99,6 @@ jobs:
 
             - **Requisito:** Docker Desktop u otro compatible, instalado y en ejecución. El instalador no lo incluye.
             - Pide la key de HYSPLIT (NOAA) y la MAP_KEY de FIRMS (NASA) de cada usuario.
-            - Guía: [docs/instalacion-local.md](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/instalacion-local.md)
+            - Guía: [docs/ideam-guides/instalacion-local.md](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/ideam-guides/instalacion-local.md)
 
-            Imágenes: `ghcr.io/${{ github.repository_owner }}/airtracker-backend:${{ needs.images.outputs.version }}` y `airtracker-web:${{ needs.images.outputs.version }}` (para servidores: [docs/despliegue-servidor.md](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/despliegue-servidor.md)).
+            Imágenes: `ghcr.io/${{ github.repository_owner }}/airtracker-backend:${{ needs.images.outputs.version }}` y `airtracker-web:${{ needs.images.outputs.version }}` (para servidores: [docs/ideam-guides/despliegue-servidor.md](${{ github.server_url }}/${{ github.repository }}/blob/${{ github.ref_name }}/docs/ideam-guides/despliegue-servidor.md)).

@@ -5,7 +5,7 @@
 .DESCRIPTION
     Maneja los contenedores de deploy/compose.yml con Docker, que debe estar
     instalado (Docker Desktop u otro compatible). Lo usan el instalador y los
-    accesos directos del menú Inicio. Guía: docs/instalacion-local.md.
+    accesos directos del menú Inicio. Guía: docs/ideam-guides/instalacion-local.md.
 
     Acciones:
       setup      Configura las claves (primera vez) e inicia la aplicación.

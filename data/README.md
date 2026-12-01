@@ -22,4 +22,4 @@ El comando transforma las geometrías de MAGNA-SIRGAS (EPSG:4686) a WGS 84
 Con `DANE_LOAD_ON_START=true` el backend los carga solo al arrancar si la
 tabla está vacía (`load_dane_boundaries --if-empty`). Así lo hacen la
 instalación local de Windows, que trae los shapefiles en el instalador, y el
-servidor ([docs/despliegue-servidor.md](../docs/despliegue-servidor.md)).
+servidor ([docs/ideam-guides/despliegue-servidor.md](../docs/ideam-guides/despliegue-servidor.md)).

@@ -52,7 +52,7 @@ Se desarrolla para la Subdirección de Estudios Ambientales del IDEAM en el Tall
 | Límites DANE (MGN 2021): búsqueda de municipios y divisiones atravesadas | Funcional (requiere descargar y cargar el shapefile; paso 3 de la instalación) |
 | Corridas HYSPLIT, caché, estados y cuota | Funcional con la **READY Web API real** (`HYSPLIT_MODE=live`, key de NOAA en `.env`) o con el **cliente simulado** (`HYSPLIT_MODE=mock`) para pruebas sin consumir cuota. |
 | Varias corridas abiertas a la vez y carga de corridas en lote desde Excel | Funcional |
-| Instalador de Windows y despliegue en servidor con imágenes publicadas | Funcional ([instalación local](docs/instalacion-local.md), [servidor](docs/despliegue-servidor.md)) |
+| Instalador de Windows y despliegue en servidor con imágenes publicadas | Funcional ([instalación local](docs/ideam-guides/instalacion-local.md), [servidor](docs/ideam-guides/despliegue-servidor.md)) |
 | Estaciones SISAIRE | **Datos reales** de la capa pública de estaciones del IDEAM (`SISAIRE_MODE=arcgis`), actualizados una vez al día. |
 | Mediciones SISAIRE de las estaciones cercanas a cada corrida | **Datos reales**: datos.gov.co para los años cerrados y portal SISAIRE para el año en curso. Se muestran en el panel inferior y se incluyen en las exportaciones. |
 | Exportación a Shapefile, KMZ y GeoJSON | Funcional: trayectorias, nodos, estaciones SISAIRE con sus mediciones y puntos de calor FIRMS cercanos |
@@ -71,11 +71,11 @@ Es para usar Air Tracker en un computador con Windows, sin código ni terminal.
 2. Descargue `AirTracker-Setup-X.Y.Z.exe` de [Releases](https://github.com/airtrackertpi/airtracker/releases) y ejecútelo.
 3. Escriba la key de HYSPLIT (NOAA) y la MAP_KEY de FIRMS en la ventana que aparece al final.
 
-Guía completa: [docs/instalacion-local.md](docs/instalacion-local.md). Cómo se genera cada versión: [docs/publicar-version.md](docs/publicar-version.md).
+Guía completa: [docs/ideam-guides/instalacion-local.md](docs/ideam-guides/instalacion-local.md). Cómo se genera cada versión: [docs/publicar-version.md](docs/publicar-version.md).
 
 ### En un servidor
 
-Usa las mismas imágenes publicadas, con HTTPS ([deploy/compose.yml](deploy/compose.yml) y [deploy/compose.server.yml](deploy/compose.server.yml)). Guía para el área de infraestructura: [docs/despliegue-servidor.md](docs/despliegue-servidor.md).
+Usa las mismas imágenes publicadas, con HTTPS ([deploy/compose.yml](deploy/compose.yml) y [deploy/compose.server.yml](deploy/compose.server.yml)). Guía para el área de infraestructura: [docs/ideam-guides/despliegue-servidor.md](docs/ideam-guides/despliegue-servidor.md).
 
 ## Instalación local paso a paso
 
@@ -175,7 +175,7 @@ La [guía de Docker](docs/guia-docker.md) explica estos y otros comandos, y cuá
 
 ## Uso de la aplicación
 
-El manual completo para usuarios está en [docs/manual-de-usuario.md](docs/manual-de-usuario.md). Este es un resumen:
+El manual completo para usuarios está en [docs/ideam-guides/manual-de-usuario.md](docs/ideam-guides/manual-de-usuario.md). Este es un resumen:
 
 1. **Origen.** En el panel izquierdo, elija una pestaña:
    - **Clic en mapa:** haga clic en el punto deseado.
@@ -377,9 +377,9 @@ Más casos en la [guía de Docker](docs/guia-docker.md#8-problemas-frecuentes).
 
 | Documento | Contenido |
 | --- | --- |
-| [docs/manual-de-usuario.md](docs/manual-de-usuario.md) | Manual de uso de la aplicación, para usuarios del IDEAM. |
-| [docs/instalacion-local.md](docs/instalacion-local.md) | Instalación en Windows con el instalador, para usuarios del IDEAM. |
-| [docs/despliegue-servidor.md](docs/despliegue-servidor.md) | Despliegue en un servidor con HTTPS, para el área de infraestructura. |
+| [docs/ideam-guides/manual-de-usuario.md](docs/ideam-guides/manual-de-usuario.md) | Manual de uso de la aplicación, para usuarios del IDEAM. |
+| [docs/ideam-guides/instalacion-local.md](docs/ideam-guides/instalacion-local.md) | Instalación en Windows con el instalador, para usuarios del IDEAM. |
+| [docs/ideam-guides/despliegue-servidor.md](docs/ideam-guides/despliegue-servidor.md) | Despliegue en un servidor con HTTPS, para el área de infraestructura. |
 | [docs/publicar-version.md](docs/publicar-version.md) | Cómo se publican las imágenes y el instalador de cada versión. |
 | [docs/guia-docker.md](docs/guia-docker.md) | Instalación de Docker en Windows y uso diario con este proyecto. |
 | [docs/decisiones-tecnicas.md](docs/decisiones-tecnicas.md) | Decisiones de implementación y su justificación (caché, cuota, FIRMS, DANE, exportación). |

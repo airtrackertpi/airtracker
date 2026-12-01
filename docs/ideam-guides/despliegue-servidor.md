@@ -43,14 +43,14 @@ Edite `.env`:
 | `AIR_TRACKER_VERSION` | Agregar esta línea con la versión publicada que se va a usar, por ejemplo `1.0.0` (ver [Releases](https://github.com/airtrackertpi/airtracker/releases)). Sin ella se usa `latest`, que cambia con cada versión. |
 | `GUNICORN_WORKERS` | 3 o más, según los usuarios simultáneos. |
 
-Las demás variables (cuota, radios, tiempos) tienen valores por defecto; están explicadas en [.env.example](../.env.example).
+Las demás variables (cuota, radios, tiempos) tienen valores por defecto; están explicadas en [.env.example](../../.env.example).
 
 ## 3. Límites del DANE
 
 Copie los shapefiles del MGN 2021 en `deploy/data/dane/MGN2021/`: los archivos `.shp`, `.shx`, `.dbf`, `.prj` y `.cpg` de `MGN_DPTO_POLITICO` y `MGN_MPIO_POLITICO`. Hay dos fuentes:
 
 - el archivo `dane-mgn2021.zip` de la versión [datos-dane](https://github.com/airtrackertpi/airtracker/releases/tag/datos-dane);
-- el geoportal del DANE ([data/README.md](../data/README.md)).
+- el geoportal del DANE ([data/README.md](../../data/README.md)).
 
 Con `DANE_LOAD_ON_START=true`, se cargan solos en el primer arranque (menos de un minuto).
 
@@ -102,7 +102,7 @@ Sin `compose.server.yml`, la aplicación se publica por HTTP. Agregue a `.env` `
 ## Consideraciones de operación
 
 - **Acceso:** la aplicación no maneja cuentas de usuario. Publíquela en la red interna del IDEAM. El panel de administración (`/admin/`) sí pide usuario y contraseña.
-- **Key de NOAA:** el servidor usa una sola key de la READY Web API, así que **todos los usuarios comparten la cuota de 250 llamadas diarias**. La caché evita repetir corridas, y el indicador de cuota muestra el consumo del día ([decisiones-tecnicas.md, sección 19](decisiones-tecnicas.md)).
+- **Key de NOAA:** el servidor usa una sola key de la READY Web API, así que **todos los usuarios comparten la cuota de 250 llamadas diarias**. La caché evita repetir corridas, y el indicador de cuota muestra el consumo del día ([decisiones-tecnicas.md, sección 19](../decisiones-tecnicas.md)).
 - **Almacenamiento:** las exportaciones se guardan en el volumen `exports` del servidor; inclúyalo en los respaldos junto con la base de datos.
 
-Detalle de las decisiones de esta forma de despliegue: [decisiones-tecnicas.md, sección 24](decisiones-tecnicas.md#24-instalador-local-para-windows).
+Detalle de las decisiones de esta forma de despliegue: [decisiones-tecnicas.md, sección 24](../decisiones-tecnicas.md#24-instalador-local-para-windows).

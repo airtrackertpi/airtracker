@@ -1,6 +1,6 @@
 # Ajustes para el servidor del IDEAM (HTTPS), sobre deploy/compose.yml:
 #   docker compose -f compose.yml -f compose.server.yml up -d
-# Guía completa en docs/despliegue-servidor.md.
+# Guía completa en docs/ideam-guides/despliegue-servidor.md.
 
 services:
   web:

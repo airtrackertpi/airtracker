@@ -43,7 +43,7 @@ Se recomienda Chrome, Edge o Firefox actualizados, en una pantalla de al menos 1
 | **Mapa** (centro) | Mapa base de OpenStreetMap. Arriba a la derecha está el **control de capas**, que prende o apaga cada capa. La **leyenda** explica los símbolos. Se acerca con la rueda del mouse y se desplaza arrastrando. |
 | **Tabla de atributos** (abajo) | Barra que se despliega con los resultados de la corrida activa y el menú **Descargar**. |
 
-![Pantalla inicial de Air Tracker](img/manual/01-pantalla-inicial.jpg)
+![Pantalla inicial de Air Tracker](../img/manual/01-pantalla-inicial.jpg)
 
 *Figura 1. Pantalla inicial: barra lateral de íconos a la izquierda, mapa con puntos de calor y estaciones, leyenda y barra de la tabla de atributos abajo.*
 
@@ -85,7 +85,7 @@ Abra **Ubicación de origen**. Tiene tres pestañas:
 
 El recuadro **Origen actual** muestra el municipio y el departamento, y las coordenadas en ambos formatos. El mapa marca el origen con un símbolo propio (ver la leyenda).
 
-![Panel Ubicación de origen con la búsqueda de municipio](img/manual/02-origen.jpg)
+![Panel Ubicación de origen con la búsqueda de municipio](../img/manual/02-origen.jpg)
 
 *Figura 2. Búsqueda de un municipio en el panel Ubicación de origen.*
 
@@ -105,7 +105,7 @@ Abra **Corrida HYSPLIT**. Arriba se repite el origen elegido; sin origen, el bot
 
 Haga clic en **Calcular trayectoria**. El panel salta a **Estado de la corrida**.
 
-![Formulario de la corrida HYSPLIT](img/manual/03-corrida.jpg)
+![Formulario de la corrida HYSPLIT](../img/manual/03-corrida.jpg)
 
 *Figura 3. Panel Corrida HYSPLIT con el origen elegido y los parámetros de la corrida.*
 
@@ -175,7 +175,7 @@ Para la corrida activa, el panel muestra:
 - los avisos de pronóstico;
 - cuando está completada, el resumen de **puntos de calor cercanos** y el **Radio de búsqueda** ([sección 10](#10-radio-de-búsqueda)).
 
-![Panel Estado de la corrida con el radio de búsqueda](img/manual/04-estado-y-radio.jpg)
+![Panel Estado de la corrida con el radio de búsqueda](../img/manual/04-estado-y-radio.jpg)
 
 *Figura 4. Estado de la corrida completada, resumen de puntos de calor cercanos y radio de búsqueda. Abajo, la tabla de atributos con el perfil vertical.*
 
@@ -203,7 +203,7 @@ Al completarse una corrida, el mapa se centra en su trayectoria.
   - Trayectorias HYSPLIT.
 - **Varias corridas:** todas las abiertas se dibujan, cada una con su color. Los filtros de la tabla de atributos solo afectan a la corrida activa.
 
-![Retrotrayectoria en el mapa con puntos de calor y estaciones cercanas](img/manual/05-resultados-mapa.jpg)
+![Retrotrayectoria en el mapa con puntos de calor y estaciones cercanas](../img/manual/05-resultados-mapa.jpg)
 
 *Figura 5. Retrotrayectoria de 48 h desde Bogotá a 500, 1.000 y 1.500 m. Los puntos de calor y las estaciones dentro del radio se resaltan con borde oscuro.*
 
@@ -219,7 +219,7 @@ Contenido, en orden:
 
 1. **Perfil vertical.** Altitud de cada trayectoria según la hora. Muestra si la masa de aire va cerca de la superficie, donde miden las estaciones, o en altura. Un clic en un punto lo resalta también en el mapa y en la tabla de puntos.
 
-   ![Perfil vertical de la corrida](img/manual/06-perfil-vertical.jpg)
+   ![Perfil vertical de la corrida](../img/manual/06-perfil-vertical.jpg)
 
    *Figura 6. Perfil vertical: altitud de cada trayectoria en las 48 horas de la corrida.*
 2. **Atributos de entrada:**
@@ -242,7 +242,7 @@ Contenido, en orden:
 
    Debajo están los **departamentos atravesados**, en orden desde el origen. Solo se listan divisiones de Colombia (límites del DANE, MGN 2021).
 
-   ![Atributos de entrada y de salida](img/manual/07-atributos.jpg)
+   ![Atributos de entrada y de salida](../img/manual/07-atributos.jpg)
 
    *Figura 7. Atributos de entrada, con el archivo meteorológico usado, y atributos de salida por altura.*
 4. **Filtros.** Muestran solo una parte de la corrida en el mapa, el perfil y la tabla:
@@ -261,7 +261,7 @@ Contenido, en orden:
 
    Un clic en la hora relativa ubica el nodo en el mapa y en el perfil.
 
-   ![Filtros y tabla de puntos de la trayectoria](img/manual/08-filtros-y-puntos.jpg)
+   ![Filtros y tabla de puntos de la trayectoria](../img/manual/08-filtros-y-puntos.jpg)
 
    *Figura 8. Filtros de la corrida, municipios atravesados y tabla de nodos.*
 6. **Estaciones SISAIRE cercanas,** con sus mediciones ([sección 12](#12-estaciones-sisaire-y-sus-mediciones)).
@@ -327,7 +327,7 @@ Para cada satélite, Air Tracker usa SP donde FIRMS ya lo publicó y NRT despué
 
 Cada punto corresponde al **paso de un satélite**: un periodo sin puntos de calor no significa que no hubo fuego (nubes, horario de paso, tamaño del incendio).
 
-![Panel de puntos de calor con una corrida abierta](img/manual/11-puntos-calor.jpg)
+![Panel de puntos de calor con una corrida abierta](../img/manual/11-puntos-calor.jpg)
 
 *Figura 9. Panel Puntos de calor (FIRMS) con una corrida abierta: fechas de la corrida y fuentes SP para fechas antiguas.*
 
@@ -355,11 +355,11 @@ Cada punto corresponde al **paso de un satélite**: un periodo sin puntos de cal
 - **Tabla "Estaciones SISAIRE cercanas"** (en la tabla de atributos): estación, distancia, tipo, número de mediciones horarias por contaminante y fuente.
 - **Ver valores:** abre la tabla hora a hora con los contaminantes medidos (PM10, PM2.5, O3, NO2, SO2 y CO) en UTC y en hora de Colombia, con el enlace a la ficha técnica. **Ocultar** la cierra.
 
-![Ventana de una estación cercana a la corrida](img/manual/10-ventana-estacion.jpg)
+![Ventana de una estación cercana a la corrida](../img/manual/10-ventana-estacion.jpg)
 
 *Figura 10. Ventana de una estación dentro del radio: distancia a la trayectoria, mediciones disponibles y botón Ver valores en la tabla.*
 
-![Estaciones cercanas y valores horarios de una estación](img/manual/09-estaciones-cercanas.jpg)
+![Estaciones cercanas y valores horarios de una estación](../img/manual/09-estaciones-cercanas.jpg)
 
 *Figura 11. Estaciones SISAIRE cercanas en la tabla de atributos y valores horarios de la estación elegida.*
 
@@ -407,7 +407,7 @@ Escriba el nombre que prefiera y confirme con **Guardar**: el archivo se descarg
 - la fuente de cada dato;
 - la marca de **pronóstico** o **simulada**, cuando corresponde.
 
-![Menú Descargar de la tabla de atributos](img/manual/12-descargar.jpg)
+![Menú Descargar de la tabla de atributos](../img/manual/12-descargar.jpg)
 
 *Figura 12. Menú Descargar con los tres formatos; al elegir uno, debajo aparece el nombre sugerido, que se puede editar.*
 
@@ -448,7 +448,7 @@ La cuota es **por key de NOAA**. En una instalación local es la de cada usuario
 - **Abrir:** agrega la corrida a las abiertas. Si ya está abierta, el botón queda inactivo.
 - **Cargar más:** trae las siguientes 20.
 
-![Panel Histórico y cuota filtrado por municipio](img/manual/13-historico.jpg)
+![Panel Histórico y cuota filtrado por municipio](../img/manual/13-historico.jpg)
 
 *Figura 13. Cuota diaria de NOAA e histórico de corridas filtrado por municipio de origen.*
 

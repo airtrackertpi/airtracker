@@ -211,7 +211,7 @@ Requisitos del servidor:
 - Salida a internet hacia los servicios de NOAA, NASA, el servicio geográfico del IDEAM (`gis.ideam.gov.co`), el portal SISAIRE y datos.gov.co.
 - Espacio en disco para la base de datos, el histórico de corridas y los archivos exportados.
 
-El procedimiento está en `docs/despliegue-servidor.md`. Air Tracker también se puede instalar en computadores con Windows (ver 6.13 y `docs/instalacion-local.md`).
+El procedimiento está en `docs/ideam-guides/despliegue-servidor.md`. Air Tracker también se puede instalar en computadores con Windows (ver 6.13 y `docs/ideam-guides/instalacion-local.md`).
 
 ## 6.13. Registro de cambios al diseño
 
@@ -300,7 +300,7 @@ El detalle está en `docs/decisiones-tecnicas.md`, sección 22.
 **Decisión.**
 
 - **Instalador de Windows** que monta la misma aplicación sobre Docker, con imágenes ya compiladas que publica el repositorio de GitHub. Pide las claves de HYSPLIT (NOAA) y FIRMS (NASA) de cada usuario en una ventana y carga solo los límites del DANE.
-- **Mismo despliegue que el servidor.** Las imágenes y la definición de servicios son las del servidor (6.12); su guía está en `docs/despliegue-servidor.md`.
+- **Mismo despliegue que el servidor.** Las imágenes y la definición de servicios son las del servidor (6.12); su guía está en `docs/ideam-guides/despliegue-servidor.md`.
 
 **Condiciones acordadas.**
 
@@ -309,4 +309,4 @@ El detalle está en `docs/decisiones-tecnicas.md`, sección 22.
 - **Cada computador funciona por separado,** con su propio histórico y caché. En un servidor, el histórico y la caché se comparten entre todos los usuarios.
 - **Requisitos del equipo** (permisos para instalar Docker, memoria, salida a internet): los resuelve el IDEAM.
 
-El detalle está en `docs/decisiones-tecnicas.md`, sección 24, y la guía de uso en `docs/instalacion-local.md`.
+El detalle está en `docs/decisiones-tecnicas.md`, sección 24, y la guía de uso en `docs/ideam-guides/instalacion-local.md`.

@@ -1,6 +1,6 @@
 # Publicar una versión (instalador e imágenes)
 
-Guía para el equipo de desarrollo. Explica cómo se generan el instalador de Windows ([instalacion-local.md](instalacion-local.md)) y las imágenes de Docker que usan la instalación local y el servidor ([despliegue-servidor.md](despliegue-servidor.md)).
+Guía para el equipo de desarrollo. Explica cómo se generan el instalador de Windows ([instalacion-local.md](ideam-guides/instalacion-local.md)) y las imágenes de Docker que usan la instalación local y el servidor ([despliegue-servidor.md](ideam-guides/despliegue-servidor.md)).
 
 ## Cómo funciona
 

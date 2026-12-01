@@ -38,4 +38,4 @@ el navegador (http://localhost:8080). El primer inicio tarda varios minutos.
 En el menú Inicio quedan: Air Tracker, Detener Air Tracker, Configurar claves
 de Air Tracker, Diagnóstico de Air Tracker y Desinstalar Air Tracker.
 
-Guía completa: https://github.com/airtrackertpi/airtracker/blob/main/docs/instalacion-local.md
+Guía completa: https://github.com/airtrackertpi/airtracker/blob/main/docs/ideam-guides/instalacion-local.md

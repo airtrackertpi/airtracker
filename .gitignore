@@ -38,7 +38,7 @@ docker-compose.override.yml
 
 # Instalador de Windows y datos para publicarlo (docs/publicar-version.md)
 build/
-# Servidor (docs/despliegue-servidor.md): datos y certificados junto a deploy/compose.yml
+# Servidor (docs/ideam-guides/despliegue-servidor.md): datos y certificados junto a deploy/compose.yml
 deploy/data/
 deploy/certs/
 
